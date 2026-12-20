@@ -204,7 +204,7 @@ def create_auth_provider(config: Any) -> AuthProvider:
         api_keys = getattr(config, "api_keys", None) or {}
         if not api_keys:
             logger.warning(
-                "No API keys configured; API-key auth will reject all requests"
+                "No API keys configured; API-key auth will reject all requests",
             )
         return APIKeyAuthProvider(api_keys)
     if provider_type == "jwt":

@@ -25,7 +25,8 @@ def _create_simple_pipeline() -> DataflowPipeline:
 
     # Cast to the expected type for Pylance compatibility
     pipeline = DataflowPipeline.from_tasks(
-        broker, [cast(AsyncTaskiqDecoratedTask[Any, Any], task)]
+        broker,
+        [cast(AsyncTaskiqDecoratedTask[Any, Any], task)],
     )
     pipeline.pipeline_id = "perf-benchmark-pipeline"
     return pipeline
@@ -83,5 +84,5 @@ def test_benchmark_performance(benchmark: Any) -> None:
             "rss_delta_bytes": mem_rss_delta,
             "python_memory_allocated_bytes": mem_alloc,
             "iterations": 1,
-        }
+        },
     )

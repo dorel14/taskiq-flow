@@ -69,7 +69,8 @@ class TestRedisCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_async_creator(
-        self, redis_cache: RedisCacheAdapter
+        self,
+        redis_cache: RedisCacheAdapter,
     ) -> None:
         """Test get_or_create with async creator."""
 

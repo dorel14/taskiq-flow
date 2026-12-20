@@ -35,7 +35,8 @@ class TestInMemoryStorageSet:
 
     @pytest.mark.asyncio
     async def test_set_and_get_simple_value(
-        self, storage: InMemoryStorageAdapter
+        self,
+        storage: InMemoryStorageAdapter,
     ) -> None:
         """Test setting and getting a simple value."""
         await storage.set("key1", "value1")
@@ -44,7 +45,8 @@ class TestInMemoryStorageSet:
 
     @pytest.mark.asyncio
     async def test_set_and_get_complex_value(
-        self, storage: InMemoryStorageAdapter
+        self,
+        storage: InMemoryStorageAdapter,
     ) -> None:
         """Test setting and getting a complex value."""
         value = {"name": "test", "count": 42, "items": [1, 2, 3]}
@@ -54,7 +56,8 @@ class TestInMemoryStorageSet:
 
     @pytest.mark.asyncio
     async def test_overwrite_existing_key(
-        self, storage: InMemoryStorageAdapter
+        self,
+        storage: InMemoryStorageAdapter,
     ) -> None:
         """Test overwriting an existing key."""
         await storage.set("key1", "value1")
@@ -124,7 +127,8 @@ class TestInMemoryStorageDelete:
 
     @pytest.mark.asyncio
     async def test_delete_nonexistent_key(
-        self, storage: InMemoryStorageAdapter
+        self,
+        storage: InMemoryStorageAdapter,
     ) -> None:
         """Test deleting a key that doesn't exist."""
         result = await storage.delete("nonexistent")
@@ -249,7 +253,10 @@ class TestStorageEntry:
         """Test creating a storage entry with expiry."""
         expires = datetime.now(timezone.utc) + timedelta(seconds=3600)
         entry = StorageEntry(
-            key="test", value="data", expires_at=expires, metadata={"source": "test"}
+            key="test",
+            value="data",
+            expires_at=expires,
+            metadata={"source": "test"},
         )
         assert entry.expires_at == expires
         assert entry.metadata == {"source": "test"}

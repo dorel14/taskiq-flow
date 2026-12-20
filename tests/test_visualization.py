@@ -173,7 +173,9 @@ class TestDAGVisualizer:
         assert len(list(result.edges())) == 1
 
     def test_print_ascii(
-        self, simple_dag: DAG, capsys: pytest.CaptureFixture[str]
+        self,
+        simple_dag: DAG,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         """Test ASCII printing."""
         DAGVisualizer.print_ascii(simple_dag)
@@ -248,7 +250,9 @@ class TestDAGVisualizationIntegration:
         assert "task1" in dot
 
     def test_pipeline_print_dag(
-        self, broker: InMemoryBroker, capsys: pytest.CaptureFixture[str]
+        self,
+        broker: InMemoryBroker,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         """Test pipeline DAG printing."""
 

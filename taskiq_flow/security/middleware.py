@@ -61,7 +61,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):  # type: ignore[misc]
         self.audit_logger = audit_logger
 
     async def dispatch(
-        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         """
         Traite la requête avec les contrôles de sécurité.

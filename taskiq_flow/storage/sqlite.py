@@ -42,7 +42,8 @@ class KVStoreModel(_Base):
     key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     value: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=lambda: datetime.now(timezone.utc)
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     metadata_field: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -73,7 +74,8 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
         if async_mode:
             self._async_engine = create_async_engine(db_url, echo=False)
             self._async_session_factory = async_sessionmaker(
-                self._async_engine, expire_on_commit=False
+                self._async_engine,
+                expire_on_commit=False,
             )
         else:
             # Convert to synchronous URL if needed
@@ -84,7 +86,8 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                 sync_url = sync_url.replace("+asyncpg", "+psycopg2")
             self._sync_engine = create_engine(sync_url, echo=False)
             self._sync_session_factory = sessionmaker(
-                bind=self._sync_engine, expire_on_commit=False
+                bind=self._sync_engine,
+                expire_on_commit=False,
             )
 
         # Create tables
@@ -115,13 +118,13 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
             if self.async_mode:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
-                        select(KVStoreModel).where(KVStoreModel.key == key)
+                        select(KVStoreModel).where(KVStoreModel.key == key),
                     )
                     row = result.scalar_one_or_none()
                     if row is None:
                         return None
                     if row.expires_at is not None and row.expires_at < datetime.now(
-                        timezone.utc
+                        timezone.utc,
                     ).replace(tzinfo=None):
                         await session.delete(row)
                         await session.commit()
@@ -133,7 +136,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     if row is None:
                         return None
                     if row.expires_at is not None and row.expires_at < datetime.now(
-                        timezone.utc
+                        timezone.utc,
                     ).replace(tzinfo=None):
                         session.delete(row)
                         session.commit()
@@ -156,7 +159,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
             if ttl_seconds is not None and ttl_seconds > 0:
                 # Store UTC time as naive datetime for SQLite
                 expires_at = datetime.now(timezone.utc).replace(
-                    tzinfo=None
+                    tzinfo=None,
                 ) + timedelta(seconds=ttl_seconds)
 
             entry = KVStoreModel(
@@ -169,7 +172,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
             if self.async_mode:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
-                        select(KVStoreModel).where(KVStoreModel.key == key)
+                        select(KVStoreModel).where(KVStoreModel.key == key),
                     )
                     existing = result.scalar_one_or_none()
                     if existing:
@@ -199,7 +202,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
             if self.async_mode:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
-                        select(KVStoreModel).where(KVStoreModel.key == key)
+                        select(KVStoreModel).where(KVStoreModel.key == key),
                     )
                     row = result.scalar_one_or_none()
                     if row is None:
@@ -228,7 +231,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                             KVStoreModel.key == key,
                             (KVStoreModel.expires_at.is_(None))
                             | (KVStoreModel.expires_at > datetime.now(timezone.utc)),
-                        )
+                        ),
                     )
                     return result.scalar() is not None
             with self._sync_session_factory() as session:
@@ -237,7 +240,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     .filter_by(key=key)
                     .filter(
                         (KVStoreModel.expires_at.is_(None))
-                        | (KVStoreModel.expires_at > datetime.now(timezone.utc))
+                        | (KVStoreModel.expires_at > datetime.now(timezone.utc)),
                     )
                     .first()
                     is not None
@@ -254,8 +257,8 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     result = await session.execute(
                         select(KVStoreModel.key).where(
                             KVStoreModel.expires_at.is_(None)
-                            | (KVStoreModel.expires_at > datetime.now(timezone.utc))
-                        )
+                            | (KVStoreModel.expires_at > datetime.now(timezone.utc)),
+                        ),
                     )
                     all_keys = [r[0] for r in result.all()]
             else:
@@ -267,7 +270,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                             | (
                                 KVStoreModel.expires_at
                                 > datetime.now(timezone.utc).replace(tzinfo=None)
-                            )
+                            ),
                         )
                     ]
 
@@ -291,8 +294,8 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     result = await session.execute(
                         delete(KVStoreModel).where(
                             (KVStoreModel.expires_at.isnot(None))
-                            & (KVStoreModel.expires_at < now)
-                        )
+                            & (KVStoreModel.expires_at < now),
+                        ),
                     )
                     await session.commit()
                     count = cast(CursorResult[Any], result).rowcount

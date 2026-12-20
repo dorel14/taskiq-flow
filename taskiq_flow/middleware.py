@@ -577,7 +577,8 @@ class TransportMiddleware:
 
         try:
             if self.transport_type == "websocket" and hasattr(
-                self._transport, "broadcast_event"
+                self._transport,
+                "broadcast_event",
             ):
                 await self._transport.broadcast_event(
                     event.pipeline_id,

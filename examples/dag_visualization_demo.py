@@ -56,7 +56,9 @@ def compute_embedding(audio_features: dict[str, Any]) -> list[float]:
 @broker.task
 @pipeline_task(output="metadata")
 def create_metadata(
-    audio_features: dict[str, Any], tags: list[str], embedding: list[float]
+    audio_features: dict[str, Any],
+    tags: list[str],
+    embedding: list[float],
 ) -> dict[str, Any]:
     """Combine all results into final metadata."""
     return {
@@ -133,7 +135,7 @@ async def main() -> None:
     cytoscape = DAGVisualizer.to_cytoscape_json(dag)
     logger.info(
         f"Elements: {len(cytoscape['nodes'])} nodes,\
-                {len(cytoscape['edges'])} edges"
+                {len(cytoscape['edges'])} edges",
     )
 
     logger.info("\n=== Demo Complete ===")

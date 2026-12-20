@@ -37,7 +37,8 @@ class TestInMemoryCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_with_custom_ttl(
-        self, cache: InMemoryCacheAdapter
+        self,
+        cache: InMemoryCacheAdapter,
     ) -> None:
         """Test get_or_create with custom TTL."""
         result = await cache.get_or_create("key_ttl", lambda: 42, ttl_seconds=100)
@@ -45,7 +46,8 @@ class TestInMemoryCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_async_creator(
-        self, cache: InMemoryCacheAdapter
+        self,
+        cache: InMemoryCacheAdapter,
     ) -> None:
         """Test get_or_create with an async creator function."""
 
@@ -58,7 +60,8 @@ class TestInMemoryCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_dogpile_lock(
-        self, cache: InMemoryCacheAdapter
+        self,
+        cache: InMemoryCacheAdapter,
     ) -> None:
         """Test that Dogpile lock prevents duplicate creation."""
         creation_count = 0

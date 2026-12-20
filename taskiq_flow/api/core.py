@@ -328,7 +328,8 @@ class PipelineVisualizationAPI:
         """
         self.pipelines[pipeline_id] = pipeline
         register_pipeline(
-            pipeline_id, pipeline
+            pipeline_id,
+            pipeline,
         )  # Also register globally for DAG routes
         logger.info("Added pipeline %s to visualization API", pipeline_id)
 

@@ -381,7 +381,7 @@ class PipelineScheduler:
     def __init__(
         self,
         broker: AsyncBroker,
-        scheduler: Optional[AsyncIOScheduler] = None,
+        scheduler: Optional[AsyncIOScheduler] = None,  # noqa: UP045
         job_store_url: str | None = None,
     ) -> None:
         if AsyncIOScheduler is None:

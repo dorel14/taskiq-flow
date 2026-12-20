@@ -99,7 +99,7 @@ class RedisCacheAdapter(BaseCacheAdapter):
                     lock_value,
                     nx=True,
                     ex=self._lock_timeout,
-                )
+                ),
             )
 
             if not lock_acquired:

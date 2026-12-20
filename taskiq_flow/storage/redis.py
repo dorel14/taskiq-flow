@@ -57,11 +57,11 @@ class RedisStorageAdapter(BaseStorageAdapter):
             # Convert ISO format strings back to datetime objects
             if entry_data.get("created_at"):
                 entry_data["created_at"] = datetime.fromisoformat(
-                    entry_data["created_at"]
+                    entry_data["created_at"],
                 )
             if entry_data.get("expires_at"):
                 entry_data["expires_at"] = datetime.fromisoformat(
-                    entry_data["expires_at"]
+                    entry_data["expires_at"],
                 )
             entry = StorageEntry(**entry_data)
             if entry.is_expired():

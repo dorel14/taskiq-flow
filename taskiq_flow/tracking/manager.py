@@ -238,14 +238,16 @@ class PipelineTrackingManager:
         self.storage = storage
         self._active_storage: PipelineStorage | None = None
         if isinstance(storage, BaseStorageAdapter) and not isinstance(
-            storage, PipelineStorage
+            storage,
+            PipelineStorage,
         ):
             self._active_storage = _TrackingStorageWrapper(storage)
         elif isinstance(storage, PipelineStorage):
             self._active_storage = storage
 
     def with_storage(
-        self, storage: PipelineStorage | BaseStorageAdapter
+        self,
+        storage: PipelineStorage | BaseStorageAdapter,
     ) -> "PipelineTrackingManager":
         """
         Set the storage backend.
@@ -259,7 +261,8 @@ class PipelineTrackingManager:
         """
         self.storage = storage
         if isinstance(storage, BaseStorageAdapter) and not isinstance(
-            storage, PipelineStorage
+            storage,
+            PipelineStorage,
         ):
             self._active_storage = _TrackingStorageWrapper(storage)
         elif isinstance(storage, PipelineStorage):
@@ -297,7 +300,8 @@ class PipelineTrackingManager:
         """
         self.storage = TrackingStorageFactory.create(broker, redis_url, ttl_seconds)
         if isinstance(self.storage, BaseStorageAdapter) and not isinstance(
-            self.storage, PipelineStorage
+            self.storage,
+            PipelineStorage,
         ):
             self._active_storage = _TrackingStorageWrapper(self.storage)
         elif isinstance(self.storage, PipelineStorage):
@@ -346,7 +350,10 @@ class PipelineTrackingManager:
         """Mark step as started."""
         if self._active_storage:
             await self._active_storage.start_step(
-                pipeline_id, step_index, task_id, task_name
+                pipeline_id,
+                step_index,
+                task_id,
+                task_name,
             )
 
     async def mark_step_completed(self, pipeline_id: str, step_index: int) -> None:

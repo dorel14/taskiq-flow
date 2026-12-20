@@ -135,7 +135,7 @@ class StorageAdapterFactory:
         if cache_type == "auto" and _has_redis_available():
             # In auto mode, we only use redis if we have a url (from config or broker)
             redis_url_auto: str | None = redis_url or _extract_redis_url_from_broker(
-                None
+                None,
             )
             if redis_url_auto is not None:
                 return RedisCacheAdapter(
