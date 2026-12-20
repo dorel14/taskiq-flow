@@ -27,7 +27,7 @@ This guide covers:
 
 ## 1. Understanding Retries
 
-A **retry** is automatically re-executing a failed task with the same inputs. Retry policies define **when** and **how** to retry.
+A **retry** is the automatic re-execution of a failed task with the same inputs. Retry policies define **when** and **how** to retry.
 
 ### When to Retry
 
@@ -38,10 +38,10 @@ A **retry** is automatically re-executing a failed task with the same inputs. Re
 - Rate limit hits (retry-after header)
 - Temporary resource exhaustion
 
- **Do NOT retry**:
+ **Do not retry**:
 
 - Validation errors (bad input won't fix itself)
-- Programming errors (bug in code)
+- Programming errors (bugs in code)
 - Missing data (won't reappear)
 - Permanent failures (404 Not Found, 401 Unauthorized)
 

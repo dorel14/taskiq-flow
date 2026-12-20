@@ -538,16 +538,14 @@ viz_api = create_visualization_api(broker, app)  # reads config automatically
 Enable cross-origin requests for web frontend:
 
 ```python
-{% endraw %}
+from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-`verify_pipeline_access` as a route dependency:
     allow_credentials=True,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-{% raw %}
 ```
 
 ---
@@ -557,18 +555,14 @@ app.add_middleware(
 ### 8.1. Gunicorn + Uvicorn Workers
 
 ```bash
-{% endraw %}
 gunicorn -k uvicorn.workers.UvicornWorker -w 4 main:app --bind 0.0.0.0:8000
 
 # 4 worker processes handle concurrent requests
-{% raw %}
 ```
 
 ### 8.2. Docker
 
 ```dockerfile
-{% endraw %}
-
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -576,11 +570,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-{% raw %}
 ```
 
 ```yaml
-{% endraw %}
 services:
   api:
     build: .
@@ -592,7 +584,6 @@ services:
       - redis
   redis:
     image: redis:7-alpine
-{% raw %}
 ```
 
 create_visualization_api(broker, app)  # security auto-configured from config

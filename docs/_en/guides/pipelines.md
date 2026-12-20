@@ -266,7 +266,7 @@ pipeline.with_timeout(seconds=60)
 4.  result = await task.wait_result()     # Wait & retrieve
 ```
 
-### 4.2. Reuseability
+### 4.2. Reusability
 
 Pipeline objects are **single-use**. For repeated execution, create a new pipeline or use the `PipelineScheduler`:
 
