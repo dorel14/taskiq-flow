@@ -338,7 +338,7 @@ class ExecutionEngine:
         2. All its dependencies are completed
         3. Max parallel limit not reached
         """
-        ready = []
+        ready: list[DAGNode] = []
 
         for node in self.dag.nodes:
             state = self.task_states.get(node.task)
@@ -353,9 +353,9 @@ class ExecutionEngine:
             if not deps_completed:
                 continue
 
-            # Check max parallel limit
+            # Check max parallel limit (running tasks + tasks selected so far)
             if self.max_parallel is not None:
-                current_parallel = len(self.running_tasks)
+                current_parallel = len(self.running_tasks) + len(ready)
                 if current_parallel >= self.max_parallel:
                     break
 
