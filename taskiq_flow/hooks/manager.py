@@ -15,6 +15,7 @@ Version: 1.1.0
 
 import asyncio
 import logging
+import warnings
 import weakref
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -25,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 class _FastAPITransportWrapper:
-    """Wrapper to make FastAPI WebSocket manager compatible with TransportMiddleware."""
+    """Wrapper to make FastAPI WebSocket manager compatible with HookTransport."""
 
     def __init__(self, manager: Any) -> None:
         self._manager = manager
@@ -35,7 +36,7 @@ class _FastAPITransportWrapper:
         await self._manager.broadcast_event(pipeline_id, event)
 
 
-class TransportMiddleware:
+class HookTransport:
     """
     Pluggable transport middleware for event broadcasting.
 
@@ -134,7 +135,7 @@ class HookManager:
         self._callbacks: dict[str, weakref.WeakSet[Callable[[PipelineEvent], Any]]] = {}
         self._strong_refs: dict[str, list[Callable[[PipelineEvent], Any]]] = {}
         self._lock = asyncio.Lock()
-        self._transports: list[TransportMiddleware] = []
+        self._transports: list[HookTransport] = []
         # Filters are attached to the callback they were registered with:
         # (callback, filter_fn) pairs, so one callback's filter never hides
         # the event from other callbacks or from transports.
@@ -204,7 +205,7 @@ class HookManager:
             except (ValueError, TypeError):
                 pass  # Callback not found or not weakref-able
 
-    def add_transport(self, transport: TransportMiddleware) -> None:
+    def add_transport(self, transport: HookTransport) -> None:
         """
         Add a transport middleware for event broadcasting.
 
@@ -215,7 +216,7 @@ class HookManager:
         self._transports.append(transport)
         logger.info(f"Added {transport.transport_type} transport")
 
-    def remove_transport(self, transport: TransportMiddleware) -> None:
+    def remove_transport(self, transport: HookTransport) -> None:
         """
         Remove a transport middleware.
 
@@ -301,3 +302,20 @@ class HookManager:
     def get_transport_count(self) -> int:
         """Get the number of registered transports."""
         return len(self._transports)
+
+
+_DEPRECATED_ALIASES = {"TransportMiddleware": ("HookTransport", HookTransport)}
+
+
+def __getattr__(name: str) -> Any:
+    # Backward-compatible alias: the old name clashed with
+    # taskiq_flow.middleware.TransportMiddleware.
+    if name in _DEPRECATED_ALIASES:
+        new_name, value = _DEPRECATED_ALIASES[name]
+        warnings.warn(
+            f"{__name__}.{name} is deprecated, use {new_name} instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

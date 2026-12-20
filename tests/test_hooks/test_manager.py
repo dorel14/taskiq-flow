@@ -219,3 +219,12 @@ def test_unregister_releases_strong_reference_and_filters(
     assert hook_manager._strong_refs["PipelineStartEvent"] == []
     assert hook_manager._event_filters["PipelineStartEvent"] == []
     assert hook_manager.get_callback_count("PipelineStartEvent") == 0
+
+
+def test_old_hook_transport_name_still_works_with_deprecation() -> None:
+    """hooks.manager.TransportMiddleware is a deprecated alias of HookTransport."""
+    from taskiq_flow.hooks import manager  # noqa: PLC0415
+
+    with pytest.warns(DeprecationWarning, match="HookTransport"):
+        alias = manager.TransportMiddleware
+    assert alias is manager.HookTransport

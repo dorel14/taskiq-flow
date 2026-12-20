@@ -258,3 +258,12 @@ class TestExperimentalWarnings:
 
         with pytest.warns(ExperimentalFeatureWarning):
             PipelineRetryMiddleware()
+
+
+def test_old_error_record_name_still_works_with_deprecation() -> None:
+    """errors.PipelineError is a deprecated alias of PipelineErrorRecord."""
+    from taskiq_flow import errors  # noqa: PLC0415
+
+    with pytest.warns(DeprecationWarning, match="PipelineErrorRecord"):
+        alias = errors.PipelineError
+    assert alias is errors.PipelineErrorRecord
