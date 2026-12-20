@@ -382,6 +382,8 @@ class PipelineScheduler:
     def __init__(
         self,
         broker: AsyncBroker,
+        # Optional[] on purpose: AsyncIOScheduler is None when apscheduler is
+        # not installed, and `None | None` raises TypeError at import time.
         scheduler: Optional[AsyncIOScheduler] = None,  # noqa: UP045
         job_store_url: str | None = None,
     ) -> None:
