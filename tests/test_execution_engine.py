@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from taskiq import InMemoryBroker
 
-from taskiq_flow import DataflowRegistry, pipeline_task
+from taskiq_flow import AbortPipeline, DataflowRegistry, pipeline_task
 from taskiq_flow.dataflow.dag import DAG, DAGNode
 from taskiq_flow.execution_engine import ExecutionEngine
 
@@ -78,3 +78,32 @@ class TestMaxParallel:
         await engine.execute({"x": 1})
 
         assert peak == 4
+
+
+class TestAbortPipeline:
+    """B4: ``AbortPipeline`` raised by a task must abort, not count as a failure."""
+
+    @pytest.mark.asyncio
+    async def test_abort_pipeline_propagates(self) -> None:
+        """AbortPipeline from a step reaches the caller of ``execute``."""
+        broker = InMemoryBroker()
+        dag = _independent_dag(broker, 2)
+        engine = ExecutionEngine(broker, dag, fail_fast=False, continue_on_error=True)
+
+        async def fake_step(task: Any, inputs: dict[str, Any], node: DAGNode) -> Any:
+            if task.task_name == "task_0":
+                raise AbortPipeline(reason="stop")
+            return 1
+
+        engine._execute_task_step = fake_step  # type: ignore[method-assign,assignment]
+
+        with pytest.raises(AbortPipeline):
+            await engine.execute({"x": 1})
+
+        # The sibling task's result is still recorded before aborting.
+        assert len(engine.completed_tasks) == 1
+        assert not engine.running_tasks
+        # The aborting task is not left RUNNING.
+        assert all(
+            state.state.value != "running" for state in engine.task_states.values()
+        )
