@@ -44,14 +44,15 @@ async def _run_pipeline(
             f"Executing scheduled pipeline: {pipeline.pipeline_id or 'unknown'}",
         )
         result = await pipeline.kiq(*args, **kwargs)
+        # kiq() only enqueues the pipeline: completion happens later on a worker.
         logger.info(
-            "Scheduled pipeline completed successfully: %s",
+            "Scheduled pipeline enqueued: %s",
             pipeline.pipeline_id or "unknown",
         )
         return result
     except Exception as e:
         logger.error(
-            "Scheduled pipeline failed: %s - %s",
+            "Scheduled pipeline could not be enqueued: %s - %s",
             pipeline.pipeline_id or "unknown",
             e,
         )

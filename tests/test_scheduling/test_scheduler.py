@@ -105,3 +105,26 @@ def test_pipeline_scheduler_import_error():
         pytest.raises(ImportError),
     ):
         PipelineScheduler(InMemoryBroker())
+
+
+@pytest.mark.asyncio
+async def test_run_pipeline_logs_enqueue_not_completion(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """B9: kiq() only enqueues, so the log must not claim completion."""
+    import logging  # noqa: PLC0415
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from taskiq_flow.scheduling.scheduler import _run_pipeline  # noqa: PLC0415
+
+    async def kiq(*args: object, **kwargs: object) -> str:
+        return "task-handle"
+
+    pipeline = SimpleNamespace(pipeline_id="nightly", kiq=kiq)
+
+    with caplog.at_level(logging.INFO, logger="taskiq_flow.scheduling.scheduler"):
+        result = await _run_pipeline(pipeline, (), {})  # type: ignore[arg-type]
+
+    assert result == "task-handle"
+    assert "Scheduled pipeline enqueued: nightly" in caplog.text
+    assert "completed" not in caplog.text
