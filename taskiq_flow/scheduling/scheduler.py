@@ -376,6 +376,33 @@ class LabelBasedScheduler:
         return False
 
 
+def _create_redis_job_store(url: str) -> Any:
+    """
+    Build an APScheduler RedisJobStore from a redis:// URL.
+
+    APScheduler's RedisJobStore takes connection keyword arguments, not a URL:
+    the URL is parsed with redis-py (host, port, db, password, ssl...).
+    Like the SQLAlchemy job store, it stores jobs pickled: only use a Redis
+    instance that untrusted clients cannot write to.
+
+    Raises:
+        ImportError: If the redis package is not installed.
+
+    """
+    from apscheduler.jobstores.redis import RedisJobStore  # noqa: PLC0415
+    from redis.connection import parse_url  # noqa: PLC0415
+
+    connect_args = parse_url(url)
+    db = connect_args.pop("db", 0)
+    # redis.Redis() takes flags, not the connection class parse_url returns
+    connection_class = connect_args.pop("connection_class", None)
+    if url.startswith("rediss://"):
+        connect_args["ssl"] = True
+    elif connection_class is not None and "path" in connect_args:
+        connect_args["unix_socket_path"] = connect_args.pop("path")
+    return RedisJobStore(db=db, **connect_args)
+
+
 class PipelineScheduler:
     """Scheduler for pipeline execution using APScheduler."""
 
@@ -417,9 +444,11 @@ class PipelineScheduler:
                     SQLAlchemyJobStore(url=url),
                     alias="default",
                 )
-            elif url.startswith("redis"):
-                # Placeholder for Redis support
-                raise NotImplementedError("Redis job store not implemented yet")
+            elif url.startswith(("redis://", "rediss://", "unix://")):
+                self.scheduler.add_jobstore(
+                    _create_redis_job_store(url),
+                    alias="default",
+                )
             elif url.startswith(("postgresql", "mysql")):
                 from apscheduler.jobstores.sqlalchemy import (  # noqa: PLC0415
                     SQLAlchemyJobStore,
@@ -444,8 +473,10 @@ class PipelineScheduler:
                 # Just call add_jobstore with a simple dict to satisfy the interface
                 self.scheduler.add_jobstore({}, alias="default")
             logger.warning(
-                "SQLAlchemy not available, using in-memory job store. "
+                "Job store backend for %s not available (install SQLAlchemy or "
+                "redis), using in-memory job store. "
                 "Scheduled jobs will not persist across restarts.",
+                url.split(":", 1)[0],
             )
 
     async def schedule(
