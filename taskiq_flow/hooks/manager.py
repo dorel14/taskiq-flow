@@ -119,6 +119,10 @@ class TransportMiddleware:
             logger.error(f"Failed to broadcast event via {self.transport_type}: {e}")
 
 
+_Callback = Callable[[PipelineEvent], Any]
+_EventFilter = Callable[[PipelineEvent], bool]
+
+
 class HookManager:
     """Manager for registering and dispatching pipeline event hooks."""
 
@@ -131,7 +135,10 @@ class HookManager:
         self._strong_refs: dict[str, list[Callable[[PipelineEvent], Any]]] = {}
         self._lock = asyncio.Lock()
         self._transports: list[TransportMiddleware] = []
-        self._event_filters: dict[str, list[Callable[[PipelineEvent], bool]]] = {}
+        # Filters are attached to the callback they were registered with:
+        # (callback, filter_fn) pairs, so one callback's filter never hides
+        # the event from other callbacks or from transports.
+        self._event_filters: dict[str, list[tuple[_Callback, _EventFilter]]] = {}
 
     def register(
         self,
@@ -163,7 +170,7 @@ class HookManager:
             # to prevent them from being garbage collected while registered
             self._strong_refs[event_type].append(callback)
             if filter_fn:
-                self._event_filters[event_type].append(filter_fn)
+                self._event_filters[event_type].append((callback, filter_fn))
             logger.debug(f"Registered callback for event {event_type}")
         except TypeError:
             # Callback is not weakref-able (e.g., lambda, built-in function)
@@ -183,6 +190,16 @@ class HookManager:
                 self._callbacks[event_type].discard(
                     callback,
                 )  # discard is safer than remove for WeakSet
+                # Drop the strong reference and filters too, otherwise the
+                # callback is never released (memory leak).
+                self._strong_refs[event_type] = [
+                    cb for cb in self._strong_refs.get(event_type, []) if cb != callback
+                ]
+                self._event_filters[event_type] = [
+                    pair
+                    for pair in self._event_filters.get(event_type, [])
+                    if pair[0] != callback
+                ]
                 logger.debug(f"Unregistered callback for event {event_type}")
             except (ValueError, TypeError):
                 pass  # Callback not found or not weakref-able
@@ -218,14 +235,20 @@ class HookManager:
         async with self._lock:
             # Convert WeakSet to list to avoid modification during iteration
             callbacks = list(self._callbacks.get(event_type, weakref.WeakSet()))
-            filters = self._event_filters.get(event_type, [])
+            filters = list(self._event_filters.get(event_type, []))
 
-        # Apply filters if any
-        if filters and not all(f(event) for f in filters):
-            logger.debug(
-                f"Event {event_type} filtered out for pipeline {event.pipeline_id}",
-            )
-            return
+        # Apply each callback's own filters
+        if filters:
+            accepted = []
+            for cb in callbacks:
+                if all(f(event) for owner, f in filters if owner == cb):
+                    accepted.append(cb)
+                else:
+                    logger.debug(
+                        f"Event {event_type} filtered out for a callback "
+                        f"of pipeline {event.pipeline_id}",
+                    )
+            callbacks = accepted
 
         if not callbacks and not self._transports:
             return
