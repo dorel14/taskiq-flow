@@ -50,6 +50,7 @@ class RedisCacheAdapter(BaseCacheAdapter):
         self._redis = redis_mod.from_url(redis_url)  # type: ignore[no-untyped-call]
         self._default_ttl = default_ttl
         self._lock_timeout = lock_timeout
+        self._lock_poll_interval = 0.1
         self._key_prefix = "tqs:cache:"
         self._lock_prefix = "tqs:cache:lock:"
         self._hits = 0
@@ -92,40 +93,52 @@ class RedisCacheAdapter(BaseCacheAdapter):
         lock_acquired = False
 
         try:
-            # Try to acquire lock with NX (only if not exists)
-            lock_acquired = bool(
-                await self._redis.set(
-                    lock_key,
-                    lock_value,
-                    nx=True,
-                    ex=self._lock_timeout,
-                ),
-            )
-
-            if not lock_acquired:
-                # Another process is creating the value, wait and retry
-                await asyncio.sleep(0.1)
-                data = await self._redis.get(cache_key)
-                if data is not None:
-                    self._hits += 1
-                    return json.loads(data)
-                # If still not available, wait a bit more
-                await asyncio.sleep(0.5)
-                data = await self._redis.get(cache_key)
-                if data is not None:
-                    self._hits += 1
-                    return json.loads(data)
-                raise TimeoutError(
-                    f"Timeout waiting for cache lock for key: {key}",
+            # Wait for the value or the lock for up to lock_timeout seconds:
+            # the lock holder may legitimately take that long to create it.
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + self._lock_timeout
+            while True:
+                # Try to acquire lock with NX (only if not exists)
+                lock_acquired = bool(
+                    await self._redis.set(
+                        lock_key,
+                        lock_value,
+                        nx=True,
+                        ex=self._lock_timeout,
+                    ),
                 )
+                if lock_acquired:
+                    break
 
-            # We hold the lock - create the value
+                # Another process is creating the value, wait and retry
+                await asyncio.sleep(self._lock_poll_interval)
+                data = await self._redis.get(cache_key)
+                if data is not None:
+                    self._hits += 1
+                    return loads_scientific(data)
+                if loop.time() >= deadline:
+                    raise TimeoutError(
+                        f"Timeout waiting for cache lock for key: {key}",
+                    )
+
+            # We hold the lock - another process may have just written the value
+            data = await self._redis.get(cache_key)
+            if data is not None:
+                self._hits += 1
+                return loads_scientific(data)
+
+            # Create the value
             value = creator()
             if isinstance(value, object) and hasattr(value, "__await__"):
                 value = await value
 
             ttl = ttl_seconds if ttl_seconds > 0 else self._default_ttl
-            serialized = json.dumps(value, default=str)
+            try:
+                # Same format as set(): scientific arrays survive the round trip
+                serialized = dumps_scientific(value)
+            except TypeError:
+                # Backward compatibility: other objects were stored via str()
+                serialized = json.dumps(value, default=str)
             await self._redis.setex(cache_key, ttl, serialized)
             self._misses += 1
             return value
