@@ -59,3 +59,7 @@ class AbortPipeline(PipelineError):  # noqa: N818
     __template__ = "Pipeline was aborted. {reason}"
 
     reason: str = "No reason provided."
+
+
+class ExperimentalFeatureWarning(UserWarning):
+    """Emitted when an experimental feature that is not fully wired is used."""
