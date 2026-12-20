@@ -84,10 +84,10 @@ def test_rejected_condition_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     step = ConditionStep(condition="", task=None)
 
     with caplog.at_level(logging.WARNING, logger="taskiq_flow.steps.condition"):
-        assert step._eval_condition("value + 1 > 2", 5) is False
+        assert step._eval_condition("value ** 2 > 2", 5) is False
 
     assert "rejected" in caplog.text
-    assert "Add" in caplog.text
+    assert "BinOp" in caplog.text or "Pow" in caplog.text
 
 
 def test_condition_error_is_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -104,14 +104,51 @@ def test_condition_error_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     ("expression", "value", "expected"),
     [
         ("value > 2", 5, True),
-        ("value + 1 > 2", 5, False),
-        ('"a" in value', ["a"], False),
+        ("value + 1 > 2", 5, True),
+        ('"a" in value', ["a"], True),
         ('value["k"] == 1', {"k": 1}, True),
         ("len(value) > 1", [1, 2], True),
         ("9**9**9", 0, False),
     ],
 )
-def test_results_unchanged(expression: str, value: object, expected: bool) -> None:
-    """Evaluation results are identical to the previous behaviour."""
+def test_expected_results(expression: str, value: object, expected: bool) -> None:
+    """Previously supported expressions keep their result; + and in now work."""
     step = ConditionStep(condition="", task=None)
     assert step._eval_condition(expression, value) is expected
+
+
+@pytest.mark.parametrize(
+    ("expression", "value", "expected"),
+    [
+        ("value - 1 == 4", 5, True),
+        ("value * 2 == 10", 5, True),
+        ("value / 2 == 2.5", 5, True),
+        ("value % 2 == 1", 5, True),
+        ("-value < 0", 5, True),
+        ('"x" not in value', ["a"], True),
+        ('value["n"] + 1 > 1', {"n": 1}, True),
+    ],
+)
+def test_arithmetic_and_membership_operators(
+    expression: str,
+    value: object,
+    expected: bool,
+) -> None:
+    """Arithmetic (+ - * / %), unary minus and in / not in are supported."""
+    step = ConditionStep(condition="", task=None)
+    assert step._eval_condition(expression, value) is expected
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "len('a' * 100000) > 0",
+        "len(str(value) * 3 * 3) > 0",
+        "value ** 2 > 0",
+        "2 ** 2 ** 2 ** 2 > 0",
+    ],
+)
+def test_unbounded_computations_rejected(expression: str) -> None:
+    """Power and large or chained multiplications are refused (resource guard)."""
+    step = ConditionStep(condition="", task=None)
+    assert step._eval_condition(expression, 5) is False

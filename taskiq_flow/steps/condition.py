@@ -23,6 +23,10 @@ logger = logging.getLogger(__name__)
 #: Longest condition expression accepted (guards parser memory and CPU).
 MAX_CONDITION_LENGTH = 1000
 
+#: Largest integer literal allowed in a multiplication (``"a" * 10**9``-style
+#: blow-ups). ``**`` is never allowed and at most one ``*`` per expression.
+MAX_MULTIPLIER = 10_000
+
 
 def _reject(expression: str, node: ast.AST) -> bool:
     """Log why an expression is refused; refused expressions evaluate to False."""
@@ -154,7 +158,18 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
                 ast.List,
                 ast.Dict,
                 ast.Tuple,
+                # Arithmetic and membership (no ** : unbounded computation)
+                ast.Add,
+                ast.Sub,
+                ast.Mult,
+                ast.Div,
+                ast.Mod,
+                ast.UAdd,
+                ast.USub,
+                ast.In,
+                ast.NotIn,
             }
+            multiplications = 0
 
             # Check all nodes in the tree
             for node in ast.walk(tree):
@@ -162,6 +177,17 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
                     return _reject(expression, node)
 
                 # Additional restrictions
+                if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+                    multiplications += 1
+                    too_big = any(
+                        isinstance(operand, ast.Constant)
+                        and isinstance(operand.value, int)
+                        and abs(operand.value) > MAX_MULTIPLIER
+                        for operand in (node.left, node.right)
+                    )
+                    if multiplications > 1 or too_big:
+                        return _reject(expression, node)
+
                 if isinstance(node, ast.Call):
                     # Only allow specific safe function calls and method calls
                     if isinstance(node.func, ast.Name):
