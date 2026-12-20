@@ -10,7 +10,7 @@ Version: 1.0.2
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
 
 from taskiq_flow.integration.websocket.fastapi_ws import (
     fastapi_websocket_endpoint,
@@ -36,7 +36,6 @@ async def websocket_endpoint(
     Args:
         websocket: The WebSocket connection
         pipeline_id: The pipeline ID to subscribe to
-        user: Authenticated and authorized user context (injected manually)
 
     Example:
         ```javascript
@@ -47,6 +46,25 @@ async def websocket_endpoint(
         ```
 
     """
+    # HTTP middlewares (SecurityMiddleware) do not see WebSocket connections:
+    # authenticate and authorize here, and refuse when security is not set up.
+    state = websocket.app.state
+    auth_provider = getattr(state, "auth_provider", None)
+    authorization = getattr(state, "authorization", None)
+    user = None
+    if auth_provider is not None and authorization is not None:
+        try:
+            user = await auth_provider.verify(websocket)
+        except HTTPException:
+            user = None
+    if (
+        user is None
+        or authorization is None
+        or not authorization.can_read(pipeline_id, user)
+    ):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     manager = get_fastapi_ws_manager()
     await fastapi_websocket_endpoint(websocket, pipeline_id, manager)
 

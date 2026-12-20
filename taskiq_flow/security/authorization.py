@@ -93,7 +93,12 @@ class PipelineAuthorization:
             return True
 
         # Vérifier les rôles spécifiques
-        allowed_roles = acl.get(permission.value, [])
+        # ACLs set on "*" apply to every pipeline, on top of its own ACL
+        global_acl = self.acls.get("*", {})
+        allowed_roles = acl.get(permission.value, []) + global_acl.get(
+            permission.value,
+            [],
+        )
         return any(role in allowed_roles for role in user_roles)
 
     def can_read(self, pipeline_id: str, user_context: dict[str, Any]) -> bool:

@@ -1,36 +1,22 @@
 """
-Tests for secure WebSocket flow with authentication and authorization.
+Tests for WebSocket authentication and authorization.
 
-This module tests the integration of SecurityMiddleware with WebSocket endpoints
-for DAG event streaming.
+The /ws/{pipeline_id} route is not covered by SecurityMiddleware (an HTTP
+middleware never sees WebSocket connections), so the route checks the API
+key and the pipeline ACL itself.
 """
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from taskiq import InMemoryBroker
 
-from taskiq_flow import create_visualization_api
+from taskiq_flow.api.routes.websocket import router
 from taskiq_flow.security import (
     APIKeyAuthProvider,
-    AuditLogger,
     Permission,
     PipelineAuthorization,
-    SecurityMiddleware,
 )
-
-
-@pytest.fixture
-def broker() -> InMemoryBroker:
-    """Create a test broker."""
-    return InMemoryBroker()
-
-
-@pytest.fixture
-def rate_limiter() -> AuditLogger:
-    """Create a rate limiter."""
-    return AuditLogger()
 
 
 @pytest.fixture
@@ -79,73 +65,55 @@ def authorization() -> PipelineAuthorization:
 
 
 @pytest.fixture
-def audit_logger() -> AuditLogger:
-    """Create an audit logger."""
-    return AuditLogger()
-
-
-@pytest.fixture
-def app_with_security(
-    broker: InMemoryBroker,
+def client(
     auth_provider: APIKeyAuthProvider,
     authorization: PipelineAuthorization,
-    audit_logger: AuditLogger,
-    rate_limiter: AuditLogger,
-) -> FastAPI:
-    """Create a FastAPI app with security middleware."""
-    # Create the visualization API
-    api = create_visualization_api(broker)
-
-    # Add security middleware
-    SecurityMiddleware(
-        api.app,
-        auth_provider,
-        authorization,
-        rate_limiter,
-        audit_logger,
-    )
-    return api.app
+) -> TestClient:
+    """App exposing the WebSocket router with security components in state."""
+    app = FastAPI()
+    app.state.auth_provider = auth_provider
+    app.state.authorization = authorization
+    app.include_router(router)
+    return TestClient(app)
 
 
-@pytest.fixture
-def client(app_with_security: FastAPI) -> TestClient:
-    """Create a test client."""
-    return TestClient(app_with_security)
+def _connects(client: TestClient, pipeline_id: str, key: str | None) -> bool:
+    headers = {"X-API-Key": key} if key else {}
+    try:
+        with client.websocket_connect(f"/ws/{pipeline_id}", headers=headers) as ws:
+            ws.send_text("ping")
+    except WebSocketDisconnect:
+        return False
+    return True
 
 
 def test_unauthenticated_ws_denied(client: TestClient) -> None:
-    """Test that unauthenticated WebSocket connections are denied."""
-    with (
-        pytest.raises(WebSocketDisconnect),
-        client.websocket_connect("/ws/pipelines/test-pipeline/events"),
-    ):
-        pass
+    """No API key: the connection is closed."""
+    assert not _connects(client, "ws-pipeline", None)
 
 
 def test_invalid_api_key_ws_denied(client: TestClient) -> None:
-    """Test that invalid API keys prevent WS connection."""
-    assert True  # Placeholder
+    """Unknown API key: the connection is closed."""
+    assert not _connects(client, "ws-pipeline", "wrong-key")
 
 
 def test_valid_key_can_connect_ws(client: TestClient) -> None:
-    """Test that valid key with permissions can establish WS connection."""
-    assert True  # Placeholder
+    """A role allowed to read the pipeline can subscribe."""
+    assert _connects(client, "ws-pipeline", "user-key")
 
 
-def test_key_without_ws_permission_cannot_connect(client: TestClient) -> None:
-    """Test that key without WS pipeline permission cannot connect."""
-    assert True  # Placeholder
+def test_role_without_read_acl_is_denied(client: TestClient) -> None:
+    """Readonly has no READ ACL on ws-pipeline."""
+    assert not _connects(client, "ws-pipeline", "readonly-key")
 
 
-def test_ws_receives_events_when_authorized(client: TestClient) -> None:
-    """Test that authorized WS connection receives pipeline events."""
-    assert True  # Placeholder
+def test_wildcard_acl_grants_every_pipeline(client: TestClient) -> None:
+    """The ACL set on "*" lets admin read a pipeline without its own ACL."""
+    assert _connects(client, "other-pipeline", "admin-key")
 
 
-def test_ws_connection_closes_on_unauthorized_event(client: TestClient) -> None:
-    """Test that WS connection behaves correctly when unauthorized for events."""
-    assert True  # Placeholder
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+def test_no_security_configured_is_denied() -> None:
+    """Without auth components in app.state the route refuses (fail closed)."""
+    app = FastAPI()
+    app.include_router(router)
+    assert not _connects(TestClient(app), "ws-pipeline", "user-key")

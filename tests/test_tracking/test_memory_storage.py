@@ -166,3 +166,20 @@ async def test_cleanup_old(storage) -> None:
     # Pipeline should be removed
     status = await storage.get_pipeline_status("test_pipe")
     assert status is None
+
+
+@pytest.mark.asyncio
+async def test_old_pipelines_are_dropped_automatically() -> None:
+    """cleanup_old was never called: a long-running worker grew forever."""
+    storage = InMemoryPipelineStorage(ttl_seconds=60)
+    await storage.create_pipeline("old", 1)
+    await storage.complete_pipeline("old", "done")
+    storage._pipelines["old"].finished_at = datetime.now(timezone.utc) - timedelta(
+        hours=2,
+    )
+    storage._last_cleanup -= storage.CLEANUP_INTERVAL  # next create may clean
+
+    await storage.create_pipeline("new", 1)
+
+    assert await storage.get_pipeline_status("old") is None
+    assert await storage.get_pipeline_status("new") is not None

@@ -13,6 +13,7 @@ Version: 1.0.2
 from __future__ import annotations
 
 import uuid
+import warnings
 from collections.abc import Coroutine
 from types import CoroutineType
 from typing import Any, ClassVar, Generic, Literal, ParamSpec, TypeVar, overload
@@ -266,7 +267,20 @@ class Pipeline(Generic[_FuncParams, _ReturnType]):
 
         ``max_parallel`` and ``scheduling`` ("waves" or "eager") apply to
         DataflowPipeline execution (see ExecutionEngine).
+
+        ``retries`` and ``timeout`` are stored but not enforced by any engine:
+        passing them emits a DeprecationWarning. Use
+        ``@pipeline_task(retries=..., max_retry_time=...)`` instead.
         """
+        for name, value in (("retries", retries), ("timeout", timeout)):
+            if value is not None:
+                warnings.warn(
+                    f"with_options({name}=...) has no effect and is deprecated; "
+                    "use @pipeline_task(retries=..., retry_delay=..., "
+                    "max_retry_time=...) instead.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
         self.options.update(
             retries,
             timeout,

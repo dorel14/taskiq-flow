@@ -57,7 +57,6 @@ jobs:
     strategy:
       matrix:
         py_version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
-        pydantic_ver: [ ">=2.5,<3" ]  # pyproject requires pydantic>=2
         os: [ ubuntu-latest, windows-latest, macos-latest ]
     runs-on: "${{ matrix.os }}"
     permissions:
@@ -77,8 +76,6 @@ jobs:
           python-version: ${{ matrix.py_version }}
       - name: Install deps
         run: uv sync --frozen --all-extras
-      - name: Setup pydantic version
-        run: uv pip install "pydantic ${{ matrix.pydantic_ver }}"
       - name: Run pytest check
         run: uv run pytest -vv -n auto .
   pytest-redis:
