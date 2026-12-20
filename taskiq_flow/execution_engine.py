@@ -54,6 +54,9 @@ class TaskExecution:
     attempts: int = 0
 
 
+#: Scheduling strategies accepted by ExecutionEngine(scheduling=...).
+SCHEDULING_MODES = frozenset({"waves", "eager"})
+
 #: Defaults mirror pipeline_task(): 1 s, x2 per attempt, capped at 60 s.
 DEFAULT_RETRY_DELAY = 1.0
 DEFAULT_RETRY_BACKOFF = 2.0
@@ -124,6 +127,7 @@ class ExecutionEngine:
         resource_aware: bool = False,
         resource_profiles: dict[str, Any] | None = None,
         adaptive_parallelism: bool = False,
+        scheduling: str = "waves",
     ) -> None:
         """
         Initialize the execution engine.
@@ -141,6 +145,9 @@ class ExecutionEngine:
             resource_aware: Use resource-aware parallelism
             resource_profiles: Task resource profiles for parallelism calculation
             adaptive_parallelism: Calculate parallelism dynamically per level
+            scheduling: "waves" (default) runs ready tasks batch by batch, each
+                batch awaited in full; "eager" starts a task as soon as its
+                dependencies complete (lower latency, same error semantics).
 
         """
         self.broker = broker
@@ -154,6 +161,12 @@ class ExecutionEngine:
         self.resource_aware = resource_aware
         self.resource_profiles = resource_profiles or {}
         self.adaptive_parallelism = adaptive_parallelism
+        if scheduling not in SCHEDULING_MODES:
+            raise ValueError(
+                f"scheduling must be one of {sorted(SCHEDULING_MODES)}, "
+                f"got {scheduling!r}",
+            )
+        self.scheduling = scheduling
         if resource_aware or adaptive_parallelism:
             warnings.warn(
                 "resource_aware / adaptive_parallelism are experimental and do "
@@ -289,8 +302,10 @@ class ExecutionEngine:
         )
 
         try:
-            # Main execution loop
-            while not self._is_complete():
+            if self.scheduling == "eager":
+                await self._run_eager()
+            # Main execution loop (waves; no-op once eager mode has finished)
+            while self.scheduling == "waves" and not self._is_complete():
                 # Get ready tasks
                 ready_tasks = self._get_ready_tasks()
 
@@ -464,6 +479,58 @@ class ExecutionEngine:
 
         if abort is not None:
             raise abort
+
+    async def _run_eager(self) -> None:
+        """
+        Event-driven loop: start each task as soon as its dependencies are done.
+
+        Results go through the same _handle_task_result as the waves loop, so
+        error modes behave identically. After a fail_fast failure no new task
+        starts and in-flight ones finish, as siblings of a wave would.
+        AbortPipeline cancels the remaining in-flight tasks and propagates.
+        """
+        in_flight: dict[asyncio.Task[Any], DAGNode] = {}
+        try:
+            while True:
+                for task_node in self._get_ready_tasks():
+                    self.task_states[task_node.task].state = TaskState.RUNNING
+                    self.running_tasks.add(task_node.task)
+                    in_flight[asyncio.create_task(self._execute_task(task_node))] = (
+                        task_node
+                    )
+
+                if not in_flight:
+                    if not self._is_complete() and self._has_pending_tasks():
+                        raise self._create_deadlock_error()
+                    return
+
+                done, _ = await asyncio.wait(
+                    in_flight,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                abort: AbortPipeline | None = None
+                for finished in done:
+                    task_node = in_flight.pop(finished)
+                    error = finished.exception()
+                    result = error if error is not None else finished.result()
+                    if isinstance(result, AbortPipeline):
+                        self.running_tasks.discard(task_node.task)
+                        self.task_states[task_node.task].error = result
+                        self.task_states[task_node.task].state = TaskState.FAILED
+                        abort = abort or result
+                        continue
+                    await self._handle_task_result(task_node, result)
+                if abort is not None:
+                    raise abort
+        finally:
+            for pending in in_flight:
+                pending.cancel()
+            if in_flight:
+                await asyncio.gather(*in_flight, return_exceptions=True)
+            # Cancelled tasks never finished: leave no task marked RUNNING
+            for task_node in in_flight.values():
+                self.running_tasks.discard(task_node.task)
+                self.task_states[task_node.task].state = TaskState.SKIPPED
 
     async def _execute_task(self, task_node: DAGNode) -> Any:
         """

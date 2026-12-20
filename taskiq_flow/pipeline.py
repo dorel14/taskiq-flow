@@ -232,6 +232,8 @@ class DataflowPipeline(OriginalPipeline[Any, Any]):
             fail_fast=self.options.fail_fast,
             continue_on_error=self.options.continue_on_error,
             skip_failed=self.options.skip_failed,
+            max_parallel=self.options.max_parallel,
+            scheduling=self.options.scheduling,
         )
 
         # Execute
