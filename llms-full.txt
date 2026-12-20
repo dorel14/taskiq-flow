@@ -6108,16 +6108,14 @@ viz_api = create_visualization_api(broker, app)  # reads config automatically
 Enable cross-origin requests for web frontend:
 
 ```python
-
+from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-`verify_pipeline_access` as a route dependency:
     allow_credentials=True,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-
 ```
 
 ---
@@ -6127,18 +6125,14 @@ app.add_middleware(
 ### 8.1. Gunicorn + Uvicorn Workers
 
 ```bash
-
 gunicorn -k uvicorn.workers.UvicornWorker -w 4 main:app --bind 0.0.0.0:8000
 
 # 4 worker processes handle concurrent requests
-
 ```
 
 ### 8.2. Docker
 
 ```dockerfile
-
-
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -6146,11 +6140,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-
 ```
 
 ```yaml
-
 services:
   api:
     build: .
@@ -6162,7 +6154,6 @@ services:
       - redis
   redis:
     image: redis:7-alpine
-
 ```
 
 create_visualization_api(broker, app)  # security auto-configured from config
@@ -9514,7 +9505,7 @@ pipeline.with_timeout(seconds=60)
 4.  result = await task.wait_result()     # Wait & retrieve
 ```
 
-### 4.2. Reuseability
+### 4.2. Reusability
 
 Pipeline objects are **single-use**. For repeated execution, create a new pipeline or use the `PipelineScheduler`:
 
@@ -10009,7 +10000,7 @@ This guide covers:
 
 ## 1. Understanding Retries
 
-A **retry** is automatically re-executing a failed task with the same inputs. Retry policies define **when** and **how** to retry.
+A **retry** is the automatic re-execution of a failed task with the same inputs. Retry policies define **when** and **how** to retry.
 
 ### When to Retry
 
@@ -10020,10 +10011,10 @@ A **retry** is automatically re-executing a failed task with the same inputs. Re
 - Rate limit hits (retry-after header)
 - Temporary resource exhaustion
 
- **Do NOT retry**:
+ **Do not retry**:
 
 - Validation errors (bad input won't fix itself)
-- Programming errors (bug in code)
+- Programming errors (bugs in code)
 - Missing data (won't reappear)
 - Permanent failures (404 Not Found, 401 Unauthorized)
 
