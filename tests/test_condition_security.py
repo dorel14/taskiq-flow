@@ -1,6 +1,10 @@
 """Tests for condition step security."""
 
-from taskiq_flow.steps.condition import ConditionStep
+import logging
+
+import pytest
+
+from taskiq_flow.steps.condition import MAX_CONDITION_LENGTH, ConditionStep
 
 
 def test_safe_condition_evaluation() -> None:
@@ -59,3 +63,55 @@ def test_condition_with_complex_values() -> None:
 
     # Test with nested access (should fail safely)
     assert step._eval_condition("value['missing']", {}) is False
+
+
+# --- P1: bounded and observable condition evaluation -------------------------
+
+
+def test_overlong_condition_rejected(caplog: pytest.LogCaptureFixture) -> None:
+    """Expressions longer than MAX_CONDITION_LENGTH are refused before parsing."""
+    step = ConditionStep(condition="", task=None)
+    expression = "value == 1 or " * (MAX_CONDITION_LENGTH // 10) + "True"
+
+    with caplog.at_level(logging.WARNING, logger="taskiq_flow.steps.condition"):
+        assert step._eval_condition(expression, 1) is False
+
+    assert "max" in caplog.text
+
+
+def test_rejected_condition_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    """A refused construct is reported instead of silently returning False."""
+    step = ConditionStep(condition="", task=None)
+
+    with caplog.at_level(logging.WARNING, logger="taskiq_flow.steps.condition"):
+        assert step._eval_condition("value + 1 > 2", 5) is False
+
+    assert "rejected" in caplog.text
+    assert "Add" in caplog.text
+
+
+def test_condition_error_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    """Syntax or runtime errors are logged and still evaluate to False."""
+    step = ConditionStep(condition="", task=None)
+
+    with caplog.at_level(logging.WARNING, logger="taskiq_flow.steps.condition"):
+        assert step._eval_condition("value >", 1) is False
+
+    assert "SyntaxError" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("expression", "value", "expected"),
+    [
+        ("value > 2", 5, True),
+        ("value + 1 > 2", 5, False),
+        ('"a" in value', ["a"], False),
+        ('value["k"] == 1', {"k": 1}, True),
+        ("len(value) > 1", [1, 2], True),
+        ("9**9**9", 0, False),
+    ],
+)
+def test_results_unchanged(expression: str, value: object, expected: bool) -> None:
+    """Evaluation results are identical to the previous behaviour."""
+    step = ConditionStep(condition="", task=None)
+    assert step._eval_condition(expression, value) is expected

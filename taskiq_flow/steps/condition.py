@@ -9,6 +9,7 @@ Version: 1.0.2
 """
 
 import ast
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,21 @@ import pydantic
 from taskiq import AsyncBroker, TaskiqResult
 
 from taskiq_flow.abc import AbstractStep
+
+logger = logging.getLogger(__name__)
+
+#: Longest condition expression accepted (guards parser memory and CPU).
+MAX_CONDITION_LENGTH = 1000
+
+
+def _reject(expression: str, node: ast.AST) -> bool:
+    """Log why an expression is refused; refused expressions evaluate to False."""
+    logger.warning(
+        "Condition %r rejected: %s is not allowed; treated as False",
+        expression,
+        type(node).__name__,
+    )
+    return False
 
 
 class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
@@ -98,6 +114,13 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
 
     def _eval_condition(self, expression: str, value: Any) -> bool:
         """Safe expression evaluation using AST."""
+        if len(expression) > MAX_CONDITION_LENGTH:
+            logger.warning(
+                "Condition rejected: %d characters (max %d); treated as False",
+                len(expression),
+                MAX_CONDITION_LENGTH,
+            )
+            return False
         # Basic support for simple expressions with value variable
         try:
             # Parse the expression
@@ -136,7 +159,7 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
             # Check all nodes in the tree
             for node in ast.walk(tree):
                 if type(node) not in allowed_nodes:
-                    return False
+                    return _reject(expression, node)
 
                 # Additional restrictions
                 if isinstance(node, ast.Call):
@@ -144,15 +167,15 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
                     if isinstance(node.func, ast.Name):
                         # Direct function calls
                         if node.func.id not in ["len", "str", "int", "float", "bool"]:
-                            return False
+                            return _reject(expression, node)
                     elif isinstance(node.func, ast.Attribute):
                         # Method calls - allow safe methods on basic types
                         if hasattr(node.func, "attr"):
                             safe_methods = ["get", "keys", "values", "items"]
                             if node.func.attr not in safe_methods:
-                                return False
+                                return _reject(expression, node)
                     else:
-                        return False
+                        return _reject(expression, node)
 
                 if isinstance(node, ast.Name) and node.id not in [
                     "value",
@@ -165,13 +188,13 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
                     "False",
                     "None",
                 ]:
-                    return False
+                    return _reject(expression, node)
 
                 # Prevent dangerous attribute access
                 if isinstance(node, ast.Attribute) and (
                     not hasattr(node, "attr") or node.attr.startswith("_")
                 ):
-                    return False
+                    return _reject(expression, node)
 
             # Compile and evaluate with restricted globals
             compiled = compile(tree, "<string>", "eval")
@@ -189,5 +212,11 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
             }
             result = eval(compiled, safe_globals, {"value": value})  # noqa: S307
             return bool(result)
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Condition %r could not be evaluated (%s: %s); treated as False",
+                expression,
+                type(exc).__name__,
+                exc,
+            )
             return False
