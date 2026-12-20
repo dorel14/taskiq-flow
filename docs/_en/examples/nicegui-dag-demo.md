@@ -249,7 +249,7 @@ NiceGUI app (`run_nicegui_app()`) because:
 |------|----------|
 | `MermaidGenerator` | Static diagrams (docs, wikis, README) |
 | `DAGVisualizer` | NetworkX-based analysis, JSON/DOT/ Cytoscape exports |
-| `DagViewer` (NiceGUI) | Interactive web panels (when fully implemented) |
+| `DAGViewer` (NiceGUI) | Experimental placeholder, not implemented yet (raises `NotImplementedError`) |
 
 ---
 
