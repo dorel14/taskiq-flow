@@ -4,7 +4,7 @@ nav_order: 25
 ---
 # Guide de Planification des Pipelines
 
-**Planification cron, intervalles et exécutions uniques avec PipelineScheduler**
+**Planification cron, intervalles et exécutions uniques**
 
 > **Version** : {VERSION} | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }})
 
@@ -12,864 +12,397 @@ nav_order: 25
 
 ## Aperçu
 
-Taskiq-Flow inclut un système de planification puissant pour exécuter des pipelines à heures fixes ou intervalles réguliers, construit sur APScheduler.
+Taskiq-Flow propose deux planificateurs :
 
-Ce guide couvre :
+| Planificateur | Moteur | S'exécute où | À utiliser quand |
+|---------------|--------|--------------|------------------|
+| `PipelineScheduler` | APScheduler, dans votre processus | Le processus qui appelle `start()` | Vous voulez gérer des jobs cron/intervalle/uniques depuis Python |
+| `LabelBasedScheduler` | Le planificateur de taskiq (`LabelScheduleSource`) | Le processus `taskiq scheduler` | Vous utilisez déjà `taskiq scheduler` |
 
-- `PipelineScheduler` — Interface principale de planification
-- Expressions cron et motifs
-- Planification par intervalle
-- Exécutions uniques (one-off)
-- Gestion des fuseaux horaires
-- Persistance et gestion des jobs
-- Gestion des exécutions manquées
+Les deux ne font qu'**enfiler** le pipeline (`pipeline.kiq()`) : les étapes s'exécutent sur vos workers.
 
 ---
 
 ## 1. Démarrage Rapide
 
-> **Prérequis** : Installer l'extra `scheduler` :
+> **Prérequis** : installez l'extra `scheduler` :
 > `pip install "taskiq-flow[scheduler]"`
 > Sans lui, `PipelineScheduler` lève `ImportError` à la construction.
 
 ```python
 from taskiq_flow import Pipeline, PipelineScheduler
 
-# Create your pipeline
-pipeline = Pipeline(broker).call_next(my_task).call_next(another_task)
+pipeline = Pipeline(broker, my_task).call_next(another_task)
+pipeline.pipeline_id = "mon-pipeline"  # id stable, voir section 4
 
-# Créer le planificateur  # nécessite taskiq-flow[scheduler]
-scheduler = PipelineScheduler(broker)
+scheduler = PipelineScheduler(broker)  # nécessite taskiq-flow[scheduler]
 
-# Planifier pour exécution chaque minute
 job_id = await scheduler.schedule(
     pipeline,
-    cron="* * * * *",  # Toutes les minutes
-    args=("données",)  # Arguments passés à pipeline.kiq()
+    cron="* * * * *",       # chaque minute
+    args=("some", "data"),  # passés à pipeline.kiq()
 )
 
-# Démarrer le planificateur (tourne en arrière-plan)
-await scheduler.start()
-
-# ... garder votre application en vie ...
-# le scheduler tourne en tâches de fond
-
-# Arrêt gracieux
+await scheduler.start()     # tourne en arrière-plan de cette boucle d'événements
+# ... garder l'application en vie ...
 await scheduler.shutdown()
 ```
-
-C'est la base. Explorons les fonctionnalités en détail.
 
 ---
 
 ## 2. PipelineScheduler
 
-La classe principale pour planifier les exécutions de pipeline.
-
 ### 2.1. Initialisation
 
 ```python
-from taskiq_flow import PipelineScheduler
-
-scheduler = PipelineScheduler(
-    broker,
-    store="memory",  # "memory" ou "sqlite"
-    store_path="./scheduler_jobs.db"  # pour store sqlite
-)
+PipelineScheduler(broker, scheduler=None, job_store_url=None)
 ```
 
-**Options de stockage**:
+| Paramètre | Défaut | Description |
+|-----------|--------|-------------|
+| `broker` | requis | Broker utilisé pour enfiler le pipeline |
+| `scheduler` | nouvel `AsyncIOScheduler()` | Votre propre instance APScheduler |
+| `job_store_url` | `"sqlite:///./scheduler_jobs.db"` | Où les jobs sont persistés |
 
-| Store | Persistance | Multi-worker | Cas d'usage |
-|-------|-------------|--------------|-------------|
-| `"memory"` |  Non |  Non | Développement, mono-processus |
-| `"sqlite"` |  Oui |  Limité* | Production mono-worker, persistance simple |
-| `"postgresql"` (via URL) |  Oui |  Oui | Production multi-worker, haute disponibilité |
-| `"mysql"` (via URL) |  Oui |  Oui | Production multi-worker, alternative PostgreSQL |
-| `"redis"` |  |  | **Non implémenté** (placeholder lève `NotImplementedError`) |
+**Job stores** (choisis selon le schéma de l'URL) :
 
-*Le store sqlite fonctionne avec une seule instance de scheduler ; multiples workers nécessitent DB externe (PostgreSQL/MySQL).
+| URL | Store | Nécessite |
+|-----|-------|-----------|
+| `sqlite:///chemin.db` (défaut) | `SQLAlchemyJobStore` d'APScheduler | `sqlalchemy` |
+| `postgresql://…`, `mysql://…` | `SQLAlchemyJobStore` d'APScheduler | `sqlalchemy` + un driver DB synchrone |
+| `redis://`, `rediss://`, `unix://` | `RedisJobStore` d'APScheduler | `redis` |
 
-**Recommandation** :
-- Dev/mocks → `store="memory"`
-- Production mono-worker → `store="sqlite"` avec chemin persistant
-- Production distribué → `store="postgresql://user:pass@host/dbname"` (recommandé) #pragma: allowlist secret
+Si le paquet du backend manque, le planificateur se rabat sur un store en
+mémoire et logue un avertissement : les jobs sont alors perdus au redémarrage.
+Tout autre schéma lève `ValueError`.
 
-> **Note** : Le support PostgreSQL et MySQL est **déjà implémenté** dans `taskiq_flow.scheduling.storage.JobPersistenceManager` et fonctionne via SQLAlchemy avec `sqlalchemy.asyncio.AsyncSession`. Voir la section [Stockage Avancé (PostgreSQL/MySQL)](#stockage-avancé-postgresqlmysql) ci-dessous.
+> Les stores persistants sérialisent les jobs avec pickle : n'utilisez qu'une base
+> ou un Redis où des clients non fiables ne peuvent pas écrire.
 
-### 2.2. Démarrage & Arrêt
+### 2.2. Démarrer & Arrêter
 
 ```python
-# Démarrer le scheduler (commence à surveiller les schedules)
 await scheduler.start()
-
-# Tourner en arrière-plan pendant que l'app tourne
-# Typiquement intégré aux événements de lifespan FastAPI/Quart
-
-# Arrêt gracieux
-await scheduler.shutdown()
-# Attend que les jobs en cours finissent, annule les pending
+await scheduler.shutdown(wait=True)  # attend les jobs en cours
 ```
 
-**Démarrage automatique avec context manager**:
-
-```python
-async with PipelineScheduler(broker) as scheduler:
-    await scheduler.schedule(pipeline, cron="*/5 * * * *")
-    # Le scheduler démarre automatiquement sur __aenter__
-    # ... exécuter votre app ...
-# Arrêt automatique sur __aexit__
-```
+Appelez `start()` depuis une boucle d'événements active (par exemple le
+lifespan FastAPI ou le hook de démarrage de vos workers).
 
 ---
 
 ## 3. Méthodes de Planification
 
-### 3.1. Planification Cron
+Chaque méthode renvoie l'id du job APScheduler.
+
+### 3.1. Cron
 
 ```python
-job_id = await scheduler.schedule(
+await scheduler.schedule(
     pipeline,
-    cron="0 * * * *",  # Toutes les heures à minute 0
-    args=("input_data",),
-    kwargs={"key": "value"},
-    pipeline_id="job_horaire_001"
+    cron="0 9 * * 1-5",      # 09:00 du lundi au vendredi
+    args=(), kwargs=None,
+    timezone="Europe/Paris",  # défaut "UTC"
+    misfire_grace_time=300,   # retard toléré pour une exécution, en secondes
+    jitter=30,                # délai aléatoire jusqu'à 30 s
 )
 ```
 
-**Format expression cron**: `minute heure jour mois jour-semaine`
+L'expression a les cinq champs classiques : `minute heure jour mois jour_semaine`.
 
-| Champ | Valeurs autorisées | Caractères spéciaux |
-|-------|-------------------|---------------------|
-| Minute | 0-59 | `* , - /` |
-| Heure | 0-23 | `* , - /` |
-| Jour | 1-31 | `* , - / ?` |
-| Mois | 1-12 | `* , - /` |
-| Jour semaine | 0-6 (Dim-Sam) | `* , - / ?` |
+| Expression | Signification |
+|------------|---------------|
+| `* * * * *` | Chaque minute |
+| `*/15 * * * *` | Toutes les 15 minutes |
+| `0 2 * * *` | Chaque jour à 02:00 |
+| `0 0 1 * *` | Premier jour de chaque mois |
 
-**Exemples**:
+### 3.2. Intervalle
 
 ```python
-"*/5 * * * *"          # Toutes les 5 minutes
-"0 9 * * *"            # Quotidien à 9h00
-"0 0 * * 0"            # Hebdomadaire dimanche à minuit
-"0 0 1 * *"            # Mensuel le 1er à minuit
-"0 0 1 1 *"            # Annuel 1er janvier à minuit
+await scheduler.schedule_interval(pipeline, hours=0, minutes=5, seconds=0, jitter=None)
 ```
 
-### 3.2. Planification par Intervalle
+### 3.3. Exécution Unique
 
 ```python
-# Exécuter toutes les N secondes/minutes/heures/jours/semaines
-job_id = await scheduler.schedule_interval(
-    pipeline,
-    seconds=30,       # Toutes les 30 secondes
-    # minutes=5,     # Toutes les 5 minutes
-    # hours=1,       # Toutes les heures
-    args=(data,)
-)
+from datetime import datetime, timedelta, timezone
+
+await scheduler.schedule_at(pipeline, run_at=datetime.now(timezone.utc) + timedelta(minutes=10))
 ```
 
-**Note** : La planification par intervalle utilise `IntervalTrigger` d'APScheduler. Le cron est généralement préféré en production (plus flexible, gère DST).
+`schedule_at` et `schedule_interval` acceptent les mêmes paramètres `args`,
+`kwargs`, `timezone` et `misfire_grace_time` que `schedule`.
 
-### 3.3. Exécution Unique (Run At)
+### 3.4. Fabriques de Triggers
 
-Planifier une seule exécution future:
-
-```python
-from datetime import datetime, timedelta
-
-job_id = await scheduler.schedule_at(
-    pipeline,
-    run_at=datetime.now() + timedelta(hours=2),  # Dans 2 heures
-    args=(payload,)
-)
-```
-
-Ou planifier pour un horaire calendaire spécifique:
+`taskiq_flow.scheduling` exporte aussi des fabriques de triggers APScheduler,
+utiles si vous pilotez APScheduler vous-même (`scheduler.scheduler`) :
 
 ```python
-run_time = datetime(2026, 12, 31, 23, 59, 59)
-await scheduler.schedule_at(pipeline, run_at=run_time)
+from taskiq_flow.scheduling import create_cron_trigger, every_day, in_minutes
+
+trigger = create_cron_trigger("0 9 * * *", timezone="UTC")
+quotidien = every_day(hour=2)
+bientot = in_minutes(5)
 ```
 
 ---
 
-## 4. Configuration du Job
+## 4. Les Pipelines sont Stockés par Id
 
-### 4.1. ID de Job
+Les job stores gardent l'**id** du pipeline, pas l'objet (un pipeline contient
+son broker, qui ne peut pas être persisté). Quand un job se déclenche, le
+pipeline est recherché dans le registre `Pipeline` du processus en cours.
 
-Chaque job planifié reçoit un identifiant unique:
-
-```python
-job_id = await scheduler.schedule(pipeline, cron="* * * * *")
-print(job_id)  # ex: "job_20260505_abcdef123456"
-```
-
-Personnaliser l'ID:
+- Avec le store en mémoire, rien d'autre à faire.
+- Avec un store persistant, donnez au pipeline un `pipeline_id` **stable** et
+  recréez-le au démarrage, avant `scheduler.start()`. Un job dont le pipeline
+  n'est pas enregistré logue une erreur et lève `LookupError`.
 
 ```python
-job_id = await scheduler.schedule(
-    pipeline,
-    cron="0 9 * * *",
-    job_id="etl_quotidien_9h"  # ID lisible par humain
-)
+def build_pipelines() -> None:
+    etl = Pipeline(broker, extract).call_next(load)
+    etl.pipeline_id = "etl-quotidien"
+    Pipeline.register_pipeline(etl)  # fait aussi par schedule()
 ```
 
-Utile pour gestion ultérieure (update, cancel, list).
-
-### 4.2. Arguments & Kwargs
-
-Passer des arguments à la méthode `kiq()` du pipeline:
-
-```python
-await scheduler.schedule(
-    pipeline,
-    cron="* * * * *",
-    args=("positional_arg",),     # tuple
-    kwargs={"option": True},      # dict
-    pipeline_id="my_pipeline"     # explicit pipeline ID
-)
-```
-
-Le scheduler appelle : `await pipeline.kiq(*args, **kwargs)` à chaque déclenchement.
-
-### 4.3. ID de Pipeline
-
-Chaque exécution planifiée peut surcharger l'ID par défaut du pipeline:
-
-```python
-pipeline = Pipeline(broker)  # génère ID aléatoire par défaut
-
-# Planifier avec ID explicite (assure unicité pour suivi)
-await scheduler.schedule(
-    pipeline,
-    cron="*/5 * * * *",
-    pipeline_id="my_pipeline_v1"
-)
-```
-
-**Bonne pratique** : Inclure timestamp ou version dans l'ID pour suivi:
-
-```python
-job_id = f"batch_process_v2_{int(time.time())}"
-```
+> Avec le suivi activé, `kiq()` donne à chaque exécution un nouveau `pipeline_id`
+> pour l'enregistrement de suivi. Le planificateur garde l'id capturé à la planification.
 
 ---
 
 ## 5. Gestion des Jobs
 
-### 5.1. Lister les Jobs Planifiés
-
 ```python
-jobs = await scheduler.list_jobs()
+jobs = scheduler.list_jobs()          # objets Job d'APScheduler (pas awaitable)
 for job in jobs:
-    print(f"ID: {job.id}")
-    print(f"  Trigger: {job.trigger}")
-    print(f"  Next run: {job.next_run_time}")
-    print(f"  Pipeline: {job.pipeline_id}")
-```
+    print(job.id, job.trigger, job.next_run_time)
 
-### 5.2. Obtenir les Détails d'un Job
-
-```python
-job = await scheduler.get_job(job_id)
-if job:
-    print(f"Job {job.id} prévu pour {job.next_run_time}")
-```
-
-### 5.3. Modifier un Job
-
-```python
-# Replanifier un job existant
-await scheduler.reschedule_job(
-    job_id,
-    cron="0 */2 * * *"  # Changer pour toutes les 2 heures
-)
-
-# Mettre à jour les arguments du job
-await scheduler.modify_job(
-    job_id,
-    args=("nouvel_arg",),
-    kwargs={"mis_à_jour": True}
-)
-```
-
-### 5.4. Supprimer (Annuler) un Job
-
-```python
-await scheduler.remove_job(job_id)
-# Les exécutions futures sont annulées ; le job en cours continue
-```
-
-### 5.5. Pause & Reprise
-
-```python
-# Mettre en pause temporairement un job
-await scheduler.pause_job(job_id)
-
-# Reprendre plus tard
+await scheduler.pause_job(job_id)     # True si trouvé
 await scheduler.resume_job(job_id)
+await scheduler.remove_job(job_id)
+```
+
+Pour le reste (inspecter, replanifier, modifier), utilisez l'instance
+APScheduler sous-jacente, `scheduler.scheduler` :
+
+```python
+from taskiq_flow.scheduling import create_cron_trigger
+
+job = scheduler.scheduler.get_job(job_id)
+scheduler.scheduler.reschedule_job(job_id, trigger=create_cron_trigger("0 */2 * * *"))
 ```
 
 ---
 
 ## 6. Suivi des Exécutions Planifiées
 
-Chaque exécution de pipeline planifiée est automatiquement suivie si le pipeline a le suivi activé:
+Une exécution planifiée est un `pipeline.kiq()` normal, le suivi fonctionne donc comme d'habitude :
 
 ```python
 tracking = PipelineTrackingManager().with_auto_storage(broker)
-pipeline = Pipeline(broker).with_tracking(tracking)
+pipeline.with_tracking(tracking)
 
-scheduler = PipelineScheduler(broker)
 await scheduler.schedule(pipeline, cron="*/5 * * * *")
 
-# Later, query execution history
-history = await tracking.get_history()
-for run in history:
-    print(f"Run {run.pipeline_id}: {run.status} at {run.started_at}")
+recents = await tracking.list_recent(limit=20)
+for run in recents:
+    print(run.pipeline_id, run.status, run.started_at)
 ```
 
-**Distinguer les runs planifiés** : Utiliser des `pipeline_id` descriptifs:
-
-```python
-await scheduler.schedule(
-    pipeline,
-    cron="0 2 * * *",  # Quotidien 2h
-    pipeline_id=f"etl_quotidien_{datetime.now().strftime('%Y%m%d')}"
-)
-# Chaque jour reçoit un ID unique pour suivi
-```
+Voir la [Référence API Suivi]({{ '/fr/api/tracking/' | relative_url }}).
 
 ---
 
-## 7. Gestion des Exécutions Manquées
+## 7. Exécutions Manquées
 
-Quand l'heure de déclenchement d'un job planifié est manquée (ex: downtime du scheduler, job long), APScheduler fournit des contrôles:
-
-### 7.1. Coalescing (Regroupement)
-
-Combiner multiples runs manqués en une seule exécution:
+- **`misfire_grace_time`** (par job, défaut 300 s) : une exécution en retard
+  de plus que cette durée est sautée.
+- Sinon, les défauts d'APScheduler s'appliquent : `coalesce=True` (plusieurs
+  exécutions manquées n'en font qu'une) et `max_instances=1`. Pour les changer,
+  passez votre propre planificateur :
 
 ```python
-from apscheduler.triggers.cron import CronTrigger
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-trigger = CronTrigger(
-    hour=9,
-    minute=0,
-    coalesce=True  # Si scheduler down à 9h00, lance une fois à 9h05 au lieu de 5 fois
+scheduler = PipelineScheduler(
+    broker,
+    scheduler=AsyncIOScheduler(job_defaults={"coalesce": False, "max_instances": 2}),
 )
-
-job = await scheduler.schedule(pipeline, trigger=trigger)
-```
-
-### 7.2. Max Instances (Instances Max)
-
-Empêcher exécutions qui se chevauchent du même job:
-
-```python
-# Un nouveau run ne démarre pas si l'instance précédente tourne encore
-trigger = CronTrigger(minute="*/5", max_instances=1, coalesce=True)
-job = await scheduler.schedule(pipeline, trigger=trigger)
-# Si un run 9h00 est encore en cours à 9h05, le run 9h05 est sauté
-```
-
-### 7.3. Misfire Grace Time (Délai de grâce après manqué)
-
-Permettre une fenêtre après l'heure planifiée pendant laquelle l'exécution est toujours valide:
-
-```python
-from apscheduler.triggers.cron import CronTrigger
-
-# Si le scheduler redémarre dans les 10 minutes après l'heure planifiée, lance quand même
-trigger = CronTrigger(
-    minute="*/5",
-    misfire_grace_time=600  # 10 minutes en secondes
-)
-
-job = await scheduler.schedule(pipeline, trigger=trigger)
 ```
 
 ---
 
 ## 8. Fuseaux Horaires
 
-Par défaut, APScheduler utilise le fuseau horaire système. Pour production, définir explicitement:
-
-```python
-from apscheduler.triggers.cron import CronTrigger
-import pytz
-
-# Planifier pour 9h00 dans le fuseau New York
-trigger = CronTrigger(
-    hour=9,
-    minute=0,
-    timezone=pytz.timezone("America/New_York")
-)
-
-job = await scheduler.schedule(pipeline, trigger=trigger)
-```
-
-Ou définir globalement sur le scheduler:
-
-```python
-scheduler = PipelineScheduler(
-    broker,
-    timezone="UTC"  # ou "America/Los_Angeles", "Europe/Paris", ...
-)
-```
-
-**Gestion de l'heure d'été (DST)** : Les triggers cron avec fuseau explicite gèrent automatiquement les transitions DST. Les jobs planifiés à "9h00" s'exécutent toujours à 9h00 locale quand l'horloge change.
+Chaque méthode de planification prend `timezone=` (nom IANA, défaut `"UTC"`).
 
 ---
 
-## 9. Triggers Personnalisés
+## 9. Gestion des Erreurs
 
-Au-delà du cron et intervalles, utiliser n'importe quel trigger APScheduler:
+Le planificateur ne fait qu'enfiler le pipeline ; les échecs de tâches ont lieu sur les workers.
 
-```python
-from apscheduler.triggers.date import DateTrigger
-from datetime import datetime, timedelta
+- **Erreurs d'envoi** (broker indisponible, id de pipeline inconnu) : loguées par
+  `taskiq_flow.scheduling.scheduler` puis relancées vers APScheduler, qui les
+  logue et conserve la planification.
+- **Échecs et retries des tâches** : gérés par le pipeline ; déclarez les retries
+  sur les tâches avec `@pipeline_task(retries=...)` (voir [Guide Retry]({{ '/fr/guides/retry/' | relative_url }})).
+- **Dead letter queues** : dépendent du broker (par exemple `taskiq-aio-pika`
+  ou `taskiq-redis`, installés avec `taskiq-flow[brokers]`).
 
-# Exécution unique à datetime spécifique
-trigger = DateTrigger(run_date=datetime(2026, 12, 31, 23, 59, 59))
-job = await scheduler.schedule(pipeline, trigger=trigger)
-
-# Exécution après délai (from now)
-trigger = DateTrigger(run_date=datetime.now() + timedelta(minutes=10))
-job = await scheduler.schedule(pipeline, trigger=trigger)
-```
-
-Voir documentation APScheduler pour triggers avancés (calendaires, etc.).
-
----
-
-## 10. Gestion des Erreurs
-
-### 10.1. Capturer les Erreurs d'Exécution de Job
-
-Encapsuler l'exécution du pipeline avec gestion d'erreur:
+Pour être prévenu des jobs en échec, utilisez un listener APScheduler :
 
 ```python
-@broker.task
-async def my_pipeline_task(data):
-    try:
-        result = await process(data)
-        return result
-    except Exception as exc:
-        # Log error, but let scheduler continue
-        logger.error(f"Pipeline failed: {exc}")
-        raise  # Scheduler records failure, continues with next schedule
-```
+from apscheduler.events import EVENT_JOB_ERROR
 
-### 10.2. Callbacks d'Erreur au Niveau Scheduler
+def on_job_error(event):
+    logger.error("Job %s en échec : %s", event.job_id, event.exception)
 
-```python
-scheduler = PipelineScheduler(broker)
-
-@scheduler.on_error
-async def handle_scheduler_error(job_id, exception):
-    logger.error(f"Job {job_id} échoué avec: {exception}")
-    envoyer_alerte_email(job_id, exception)
-
-await scheduler.start()
-```
-
-### 10.3. Dead Letter Queue (DLQ)
-
-Pour les jobs qui échouent répétitivement, router vers DLQ:
-
-```python
-from taskiq_flow.middlewares.retry import RetryMiddleware
-
-# Configurer retry avec backoff
-broker.add_middlewares(
-    RetryMiddleware(
-        max_retries=3,
-        delay=10,
-        backoff=2
-    )
-)
-
-# Après max retries, la tâche va dans DLQ (si broker supporte)
-# RedisStreamBroker: dead_letter_stream  # nécessite taskiq-flow[brokers]
-# KafkaBroker: dead_letter_topic
+scheduler.scheduler.add_listener(on_job_error, EVENT_JOB_ERROR)
 ```
 
 ---
 
-## 11. Monitoring des Jobs Planifiés
-
-### 11.1. Health Check
+## 10. Surveillance
 
 ```python
-async def scheduler_health():
-    stats = scheduler.get_stats()
+def scheduler_health() -> dict:
+    jobs = scheduler.list_jobs()
+    prochaines = [j.next_run_time for j in jobs if j.next_run_time]
     return {
-        "scheduled_jobs": len(scheduler.get_jobs()),
-        "running_jobs": stats.active_jobs,
-        "next_run": min(job.next_run_time for job in scheduler.get_jobs())
+        "running": scheduler.scheduler.running,
+        "scheduled_jobs": len(jobs),
+        "next_run": min(prochaines) if prochaines else None,
     }
 ```
 
-### 11.2. Logging
-
-Configurer logging structuré:
-
-```python
-import logging
-logger = logging.getLogger("taskiq_flow.scheduler")
-
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-
-# Logs du scheduler:
-# 2026-05-05 10:00:00 - taskiq_flow.scheduler - INFO - Running job daily_etl_9am
-# 2026-05-05 10:00:05 - taskiq_flow.scheduler - INFO - Job daily_etl_9am completed successfully
-```
-
-### 11.3. Métriques
-
-Intégrer avec Prometheus:
-
-```python
-from prometheus_client import Counter, Gauge
-
-SCHEDULED_JOBS = Gauge('scheduled_jobs_total', 'Total jobs planifiés')
-JOB_RUNS = Counter('scheduler_job_runs_total', 'Exécutions job', ['job_id'])
-JOB_FAILURES = Counter('scheduler_job_failures_total', 'Échecs job', ['job_id'])
-
-class MetricsScheduler(PipelineScheduler):
-    async def _run_job(self, job_id, pipeline):
-        JOB_RUNS.labels(job_id=job_id).inc()
-        try:
-            await super()._run_job(job_id, pipeline)
-        except Exception:
-            JOB_FAILURES.labels(job_id=job_id).inc()
-            raise
-```
+Les logs passent par le logger `taskiq_flow.scheduling.scheduler`.
 
 ---
 
-## 12. Considérations de Production
+## 11. Production
 
-### 12.1. Haute Disponibilité
+- **Un seul processus planificateur.** APScheduler 3 ne coordonne pas plusieurs
+  planificateurs sur un même job store : chacun déclencherait les mêmes jobs.
+  Lancez `PipelineScheduler` dans un processus dédié (pas dans chaque worker).
+- **Persistez les jobs** avec SQLite (un seul hôte), PostgreSQL/MySQL ou Redis,
+  et recréez les pipelines avec des ids stables au démarrage (section 4).
+- **Pipelines longs** : ce n'est pas l'affaire du planificateur, qui ne fait
+  qu'enfiler. Bornez la durée des tâches avec le label taskiq `timeout`.
 
-Pour déploiements production HA, lancer multiples instances de scheduler avec un job store partagé:
+### 11.1. JobPersistenceManager (optionnel)
 
-```python
-# Scheduler 1
-scheduler1 = PipelineScheduler(
-    broker,
-    store="postgresql",
-    # pragma: allownextline secret
-    db_url="postgresql+asyncpg://user:pass@host/db" # pragma: allowlist secret
-
-# Scheduler 2 (config identique) — seul un acquittera les jobs
-scheduler2 = PipelineScheduler(
-    broker,
-    store="postgresql",
-    # pragma: allownextline secret
-    db_url="postgresql+asyncpg://user:pass@host/db"  # pragma: allowlist secret
-)
-# Les job stores d'APScheduler utilisent un verrouillage ligne ; un scheduler par job
-```
-
-Voir [Stockage Avancé (PostgreSQL/MySQL)](#stockage-avancé-postgresqlmysql) pour la configuration détaillée.
-
-### 12.2. Jobs de Longue Durée
-
-Si une exécution de pipeline peut dépasser son intervalle de schedule:
-
-```python
-# S'assurer pas de chevauchement
-trigger = CronTrigger(minute="*/5", max_instances=1, coalesce=True)
-job = await scheduler.schedule(pipeline, trigger=trigger)
-
-# Le pipeline lui-même a timeout
-pipeline.with_timeout(seconds=300)  # 5 minutes max
-```
-
-### 12.3. Comportement au Démarrage
-
-Au redémarrage du scheduler, les jobs manqués sont gérés selon `misfire_grace_time`:
-
-```python
-# Scheduler redémarre à 9h05, job planifié pour 9h00
-# Avec misfire_grace_time=600 (10 min) : job lance à 9h05
-# Avec misfire_grace_time=0 : job sauté
-trigger = CronTrigger(hour=9, misfire_grace_time=600)
-```
-
-### 12.5. Stockage Avancé (PostgreSQL/MySQL)
-
-`JobPersistenceManager` supporte nativement PostgreSQL et MySQL via SQLAlchemy AsyncEngine.
-
-#### Configuration PostgreSQL (recommandé pour production)
-
-```python
-from taskiq_flow.scheduling.storage import JobPersistenceManager
-
-# PostgreSQL avec asyncpg
-storage = JobPersistenceManager(
-    db_url="postgresql+asyncpg://user:pass@localhost:5432/taskiq_flow",  # pragma: allowlist secret
-    async_mode=True,
-)
-
-# Avec le helper pour générer l'URL
-storage = JobPersistenceManager(
-    db_url=JobPersistenceManager.get_connection_url(
-        "postgresql",
-        host="localhost",
-        port=5432,
-        user="taskiq",
-        password="secret",        # pragma: allowlist secret
-        database="taskiq_flow",
-    ),
-    async_mode=True,
-)
-```
-
-#### Configuration MySQL
-
-```python
-storage = JobPersistenceManager(
-    db_url="mysql+aiomysql://user:pass@localhost:3306/taskiq_flow",  # pragma: allowlist secret
-    async_mode=True,
-)
-```
-
-#### Configuration SQLite (développement)
-
-```python
-# Sync (développement)
-storage = JobPersistenceManager(
-    db_url="sqlite:///jobs.db",
-    async_mode=False,
-)
-
-# Async (recommandé même pour SQLite en production)
-storage = JobPersistenceManager(
-    db_url="sqlite+aiosqlite:///jobs.db",
-    async_mode=True,
-)
-```
-
-#### Intégration avec la Persistance APScheduler
-
-```python
-from taskiq_flow.scheduling.scheduler import PipelineScheduler
-from taskiq_flow.scheduling.storage import JobPersistenceManager
-
-storage = JobPersistenceManager(
-    db_url="postgresql+asyncpg://user:pass@localhost:5432/taskiq_flow",  # pragma: allowlist secret
-)
-
-# Le store URL est passé au PipelineScheduler
-scheduler = PipelineScheduler(
-    broker,
-    job_store_url="postgresql+asyncpg://user:pass@localhost:5432/taskiq_flow",  # pragma: allowlist secret
-)
-```
-
-Un job store Redis est aussi pris en charge (URL `redis://`, `rediss://` ou
-`unix://`, nécessite le paquet `redis`) :
-
-```python
-scheduler = PipelineScheduler(broker, job_store_url="redis://localhost:6379/0")
-```
-
-Comme le job store SQL, APScheduler stocke les jobs en pickle : utilisez une
-instance Redis sur laquelle aucun client non fiable ne peut écrire.
-
-#### Opérations CRUD du JobPersistenceManager
+`JobPersistenceManager` est un store SQLAlchemy async séparé, pour vos propres
+métadonnées de jobs et votre historique d'exécution. `PipelineScheduler` ne l'utilise pas.
 
 ```python
 from datetime import datetime, timezone
-from taskiq_flow.scheduling.storage import JobPersistenceManager, SchedulerJob, PipelineExecution
+from taskiq_flow.scheduling import JobPersistenceManager, PipelineExecution, SchedulerJob
 
-storage = JobPersistenceManager(db_url="sqlite:///test.db")
+storage = JobPersistenceManager(db_url="sqlite+aiosqlite:///jobs.db")
 
-# Sauvegarder un job
-job = SchedulerJob(
-    id="job_001",
-    pipeline_id="etl_daily",
-    label="ETL Quotidien",
-    cron="0 2 * * *",
-    timezone="UTC",
-)
-await storage.save_job(job)
-
-# Charger tous les jobs
+await storage.save_job(SchedulerJob(id="job_001", pipeline_id="etl-quotidien", label="ETL quotidien", cron="0 2 * * *"))
 jobs = await storage.load_jobs()
-for j in jobs:
-    print(f"{j.id}: {j.cron} - {j.pipeline_id}")
 
-# Sauvegarder l'historique d'exécution
-execution = PipelineExecution(
-    job_id="job_001",
-    pipeline_id="etl_daily",
-    status="success",
-    started_at=datetime.now(timezone.utc),
-    completed_at=datetime.now(timezone.utc),
-    duration_seconds=45.2,
+await storage.save_execution_history(
+    "job_001",
+    PipelineExecution(job_id="job_001", pipeline_id="etl-quotidien", status="success",
+                      completed_at=datetime.now(timezone.utc), duration_seconds=45.2),
 )
-await storage.save_execution_history("job_001", execution)
-
-# Récupérer l'historique
-history = await storage.get_execution_history("job_001", limit=10)
-for run in history:
-    print(f"  {run.status} - {run.duration_seconds}s at {run.started_at}")
+historique = await storage.get_execution_history("job_001", limit=10)
 ```
-
-| Backend | Async | Multi-worker | Production |
-|---------|-------|--------------|------------|
-| SQLite |  `sqlite+aiosqlite` |  Single-writer | Dev / petits projets |
-| PostgreSQL |  `postgresql+asyncpg` |  Full |  Recommandé |
-| MySQL |  `mysql+aiomysql` |  Full |  Supporté |
 
 ---
 
-## 13. Motifs Courants
+## 12. LabelBasedScheduler (taskiq scheduler)
 
-### 13.1. Pipeline ETL Quotidien
+`LabelBasedScheduler` écrit la planification dans les labels de tâche lus par
+`LabelScheduleSource` de taskiq ; le processus `taskiq scheduler` envoie ensuite l'exécution.
 
 ```python
-@scheduler.schedule(
-    pipeline=etl_pipeline,
-    cron="0 2 * * *",  # 2h00 quotidien
-    pipeline_id="etl_quotidien"
-)
-async def run_daily_etl():
-    pass
+from taskiq.scheduler.scheduler import TaskiqScheduler
+from taskiq.schedule_sources import LabelScheduleSource
+from taskiq_flow.scheduling import LabelBasedScheduler
+
+label_scheduler = LabelBasedScheduler(broker)
+await label_scheduler.schedule_with_label(pipeline, label="rapport-quotidien", cron="0 9 * * *")
+# ou interval_seconds=3600 à la place de cron
+
+taskiq_scheduler = TaskiqScheduler(broker, sources=[LabelScheduleSource(broker)])
+```
+
+- Enregistrez les planifications dans **chaque** processus qui importe le broker
+  (planificateur et workers), à l'import, avec les mêmes `pipeline_id` : la
+  tâche planifiée porte le nom de l'id du pipeline.
+- `list_schedules()`, `get_schedule(label)`, `enable_schedule(label)`,
+  `disable_schedule(label)` et `remove_schedule(label)` gèrent les planifications
+  de ce processus ; `taskiq scheduler` prend les changements en compte au démarrage.
+
+`DataflowPipeline.schedule_with_cron(scheduler, label, cron, **inputs)` et
+`schedule_with_interval(...)` sont des raccourcis vers ce même planificateur.
+
+---
+
+## 13. Patterns Courants
+
+### 13.1. ETL Quotidien
+
+```python
+etl = Pipeline(broker, extract).call_next(transform).call_next(load)
+etl.pipeline_id = "etl-quotidien"
+await scheduler.schedule(etl, cron="0 2 * * *", timezone="Europe/Paris")
 ```
 
 ### 13.2. Health Check Périodique
 
 ```python
-health_pipeline = Pipeline(broker).call_next(health_check_task)
-
-await scheduler.schedule_interval(
-    health_pipeline,
-    minutes=5,
-    pipeline_id="health_check_5m"
-)
+await scheduler.schedule_interval(health_pipeline, minutes=5)
 ```
 
 ### 13.3. Planification Dynamique
 
-Créer et annuler des jobs à la volée:
-
 ```python
-# Planifier on-demand
-job_id = await scheduler.schedule(
-    pipeline,
-    run_at=datetime.now() + timedelta(minutes=10)
-)
-
-# Annuler si plus nécessaire
+job_id = await scheduler.schedule(pipeline, cron="*/10 * * * *")
+...
 await scheduler.remove_job(job_id)
 ```
 
-### 13.4. Pipelines en Chaîne
+### 13.4. Pipelines Chaînés
 
-Pipeline A déclenche Pipeline B via scheduling:
-
-```python
-@broker.task
-async def pipeline_a_finished(result):
-    # Schedule pipeline B after completion of A
-    job_id = await scheduler.schedule_at(
-        pipeline_b,
-        run_at=datetime.now() + timedelta(minutes=5)
-    )
-    return job_id
-```
+Planifiez le premier pipeline et laissez sa dernière tâche déclencher le suivant
+(`await next_pipeline.kiq(result)`), plutôt que de deviner une seconde heure cron.
 
 ---
 
 ## 14. Dépannage
 
-### Jobs Ne Lancés Pas
-
-**Symptôme** : Les jobs planifiés ne s'exécutent jamais.
-
-**Corrections** :
-- Vérifier `await scheduler.start()` est appelé
-- Vérifier validité expression cron: `CronTrigger.from_crontab("* * * * *")`
-- Vérifier timezone correspond à l'heure attendue (vérifier TZ serveur)
-- Confirmer job bien planifié (job_id non None)
-- Vérifier logs scheduler pour erreurs
-
-### Exécution Dupliquée
-
-**Symptôme** : Même job s'exécute fois multiples concurremment.
-
-**Corrections** :
-- Définir `max_instances=1` dans trigger
-- Utiliser `coalesce=True` pour combiner runs manqués
-- S'assurer qu'une seule instance de scheduler tourne (HA a besoin de store partagé)
-
-### Persistance Job Store Ne Fonctionne Pas
-
-**Symptôme** : Jobs disparaissent après restart malgré store sqlite.
-
-**Corrections** :
-- Utiliser `store="sqlite"` et spécifier `store_path`
-- S'assurer que le chemin de fichier est accessible et persiste entre redémarrages
-- Ne pas mélanger stores memory et sqlite dans même app
-
-### Problèmes Timezone
-
-**Symptôme** : Job s'exécute à mauvaise heure (décalage de plusieurs heures).
-
-**Corrections** :
-- Définir timezone explicite sur scheduler: `PipelineScheduler(broker, timezone="UTC")`
-- Ou sur trigger: `CronTrigger(hour=9, timezone=pytz.timezone("America/New_York"))`
-- Vérifier timezone système du serveur correspond aux attentes
+| Symptôme | Cause probable | Correctif |
+|----------|----------------|-----------|
+| Les jobs ne s'exécutent jamais | `start()` non appelé, ou boucle arrêtée | `await scheduler.start()` dans un processus durable |
+| `LookupError: Pipeline '…' is not registered` | Store persistant, pipeline non recréé après redémarrage | Le recréer avec le même `pipeline_id` avant `start()` |
+| Jobs exécutés deux fois | Plusieurs planificateurs sur un même job store | Un seul planificateur |
+| Jobs perdus au redémarrage | Repli sur le store mémoire (`sqlalchemy`/`redis` absent) | Installer le paquet ; voir l'avertissement au démarrage |
+| Mauvaise heure | Fuseau par défaut UTC | Passer `timezone=` |
 
 ---
 
 ## 15. Résumé
 
-PipelineScheduler fournit planification robuste, production-ready :
-
-| Fonctionnalité | API |
-|----------------|-----|
-| **Cron** | `scheduler.schedule(pipeline, cron="* * * * *")` |
-| **Intervalle** | `scheduler.schedule_interval(pipeline, minutes=5)` |
-| **One-off** | `scheduler.schedule_at(pipeline, run_at=datetime)` |
-| **Gestion** | `list_jobs()`, `remove_job()`, `pause_job()` |
-| **Persistance** | SQLite (mono-worker), PostgreSQL/MySQL (multi-worker) |
-| **Tracking** | Automatique avec PipelineTrackingManager |
-| **Concurrence** | `max_instances`, `coalesce` contrôles |
-
-**Setup production typique**:
-
-```python
-tracking = PipelineTrackingManager().with_storage(RedisPipelineStorage(redis))
-pipeline = Pipeline(broker).with_tracking(tracking)
-
-scheduler = PipelineScheduler(
-    broker,
-    job_store_url="postgresql+asyncpg://user:pass@host/taskiq_flow",  # pragma: allowlist secret
-)
-await scheduler.start()
-
-# Schedule your jobs...
-```
+| Besoin | API |
+|--------|-----|
+| Cron | `await scheduler.schedule(pipeline, cron="* * * * *")` |
+| Intervalle | `await scheduler.schedule_interval(pipeline, minutes=5)` |
+| Unique | `await scheduler.schedule_at(pipeline, run_at=dt)` |
+| Gestion | `list_jobs()`, `pause_job()`, `resume_job()`, `remove_job()` |
+| Persistance | `job_store_url=` SQLite / PostgreSQL / MySQL / Redis |
+| taskiq scheduler | `LabelBasedScheduler.schedule_with_label()` |
 
 ---
 
 ## Prochaines Étapes
 
-- **[Guide de Retry]({{ '/fr/guides/retry/' | relative_url }})** — Récupération d'erreur et politiques de retry
-- **[Guide de Performance]({{ '/fr/guides/performance/' | relative_url }})** — Optimiser performance pipelines planifiés
-- **[Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }})** — Monitorer l'historique des jobs planifiés
-
----
-
-*Planifiez des pipelines comme des cron jobs. Suivez-les comme jamais.*
+- **[Guide Retry]({{ '/fr/guides/retry/' | relative_url }})** — Récupération d'erreurs et politiques de retry
+- **[Guide Performance]({{ '/fr/guides/performance/' | relative_url }})** — Optimiser les pipelines planifiés
+- **[Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }})** — Suivre l'historique des jobs planifiés

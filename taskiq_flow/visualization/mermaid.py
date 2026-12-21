@@ -8,6 +8,7 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
+import warnings
 from typing import Any
 
 from taskiq_flow.dataflow.dag import DAG
@@ -148,12 +149,18 @@ class MermaidGenerator:
         Génère un diagramme Mermaid interactif avec gestionnaires de clic.
 
         Args:
-            include_status: Inclure les informations de statut
+            include_status: Ignoré (déprécié), conservé pour compatibilité
 
         Returns:
             Code HTML/JavaScript pour NiceGUI
 
         """
+        if include_status:
+            warnings.warn(
+                "include_status is ignored and will be removed",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         mermaid_code = self.to_mermaid_with_styling()
 
         return f"""

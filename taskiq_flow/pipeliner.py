@@ -224,7 +224,7 @@ class Pipeline(Generic[_FuncParams, _ReturnType]):
 
     def with_tracking(
         self,
-        enabled: bool = True,
+        enabled: Any = True,  # bool, or the manager itself: with_tracking(manager)
         manager: Any = None,  # PipelineTrackingManager | None
     ) -> Pipeline[_FuncParams, _ReturnType]:
         """
@@ -232,6 +232,7 @@ class Pipeline(Generic[_FuncParams, _ReturnType]):
 
         Args:
             enabled: Si True, active le tracking. Si False, désactive.
+                    Un PipelineTrackingManager passé ici est pris comme manager.
             manager: Instance de PipelineTrackingManager (optionnel).
                     Si non fourni, un gestionnaire par défaut sera créé
                     lors de l'appel à kiq() si le tracking est activé.
@@ -240,6 +241,9 @@ class Pipeline(Generic[_FuncParams, _ReturnType]):
             Self pour chaînage fluent
 
         """
+        if not isinstance(enabled, bool):
+            # with_tracking(tracking) used to set enabled=tracking and drop the manager
+            enabled, manager = True, enabled
         self.tracking_enabled = enabled
         self.tracking_manager = manager
         return self

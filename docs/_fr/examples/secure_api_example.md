@@ -65,7 +65,7 @@ pipeline.pipeline_id = "secure_demo_pipeline"
 ### 2. Configuration de Sécurité
 
 ```python
-from taskiq_flow import TaskiqFlowConfig
+from taskiq_flow.config import TaskiqFlowConfig
 
 config = TaskiqFlowConfig(
     security_enabled=True,
@@ -264,7 +264,7 @@ config = TaskiqFlowConfig(
     auth_provider="jwt",
     #pragma: allowlist nextline secret
     jwt_secret="votre-secret-super-securise-très-fort",
-    jwt_algorithm="HS256",
+    # les jetons sont signés et vérifiés en HS256
 )
 ```
 

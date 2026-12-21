@@ -109,56 +109,59 @@ for parallel in [5, 10, 20, 50]:
 {% endraw %}
 Trouvez le **coude de la courbe** — point où augmenter le parallélisme donne des rendements décroissants.
 
-### 2.3. Limite Globale de Parallélisme
+### 2.3. Limite de Parallélisme
 
-Définissez une limite globale sur tous les pipelines :
+Il n'existe pas de limite globale au processus. Limitez la concurrence par pipeline :
 
 {% raw %}
 ```python
-from taskiq_flow.optimization.parallel import set_max_parallel_tasks
-
-set_max_parallel_tasks(100)  # Ne jamais dépasser 100 tâches concurrentes globalement
+pipeline = DataflowPipeline.from_tasks(broker, [load, process, save])
+pipeline.with_options(max_parallel=100)
 ```
 {% endraw %}
-Utile dans les systèmes multi-tenants pour empêcher un pipeline d'en asphyxier d'autres.
+Pour une limite globale, dimensionnez vos workers (`taskiq worker --workers N --max-async-tasks M`).
 
 ---
 
-## 3. Ordonnancement Conscient des Ressources
+## 3. Ordonnancement Conscient des Ressources (expérimental)
 
-Taskiq-Flow peut ordonnancer les tâches selon les besoins CPU/RAM (nécessite un pool de workers conscient des ressources — avancé).
+`ExecutionEngine` peut réduire le parallélisme d'un niveau selon l'usage CPU/RAM.
+C'est **expérimental** (émet `ExperimentalFeatureWarning`) et accessible seulement
+en construisant le moteur vous-même ; `DataflowPipeline` ne l'active pas.
 
-### 3.1. Annoter les Tâches avec Besoins en Ressources
+### 3.1. Déclarer les Besoins en Ressources
 
 {% raw %}
 ```python
-from taskiq_flow import CPUProfile, RAMProfile
-
 @broker.task
-@CPUProfile(cpu_units=2)  # Nécessite 2 cœurs CPU
-@RAMProfile(ram_mb=4096)   # Nécessite 4 Go RAM
-def heavy_computation(data):
-    # Ne s'exécutera que sur des workers avec ressources suffisantes
-    pass
+@pipeline_task(
+    output="features",
+    resources={"estimated_memory_mb": 4096, "estimated_cpu_cores": 2.0},
+)
+async def heavy_computation(data): ...
 ```
 {% endraw %}
-### 3.2. Pool de Workers Conscient des Ressources
+Ces indications sont stockées dans les métadonnées de la tâche. Elles ne sont
+**pas** transmises au moteur automatiquement : passez-les via `resource_profiles` (ci-dessous).
+
+### 3.2. Activation sur le Moteur
 
 {% raw %}
 ```python
-from taskiq_flow import ResourceAwareWorkerPool
+from taskiq_flow import ExecutionEngine
 
-pool = ResourceAwareWorkerPool(
-    workers=[
-        {"cpu_cores": 8, "ram_gb": 32, "labels": {"gpu": True}},
-        {"cpu_cores": 4, "ram_gb": 16, "labels": {"gpu": False}},
-    ]
+engine = ExecutionEngine(
+    broker=broker,
+    dag=dag,
+    resource_aware=True,
+    resource_profiles={
+        "heavy_computation": {"estimated_memory_mb": 4096, "estimated_cpu_cores": 2.0},
+    },
 )
-
-# Les tâches sont automatiquement routées vers les workers compatibles
 ```
 {% endraw %}
-**Note** : Cette fonctionnalité nécessite une implémentation worker personnalisée ; les brokers standards ignorent les profils de ressources.
+**Note** : cela limite seulement le nombre de tâches d'un niveau envoyées en même
+temps depuis ce processus. Router une tâche vers un worker assez puissant n'est pas supporté.
 
 ---
 
@@ -203,15 +206,15 @@ Les résultats de pipeline restent dans le stockage de suivi. Nettoyez après us
 
 {% raw %}
 ```python
-# Après traitement, supprimez l'enregistrement du pipeline
-await tracking.delete_pipeline(pipeline.pipeline_id)
+# Pas de suppression par pipeline : purgez les enregistrements plus vieux qu'un TTL
+removed = await tracking.cleanup(ttl_seconds=86400)
 ```
 {% endraw %}
 Ou définissez un TTL sur le stockage :
 
 {% raw %}
 ```python
-RedisPipelineStorage(redis, ttl_seconds=86400)  # Suppression auto après 1 jour
+RedisPipelineStorage(redis_url, ttl_seconds=86400)  # Suppression auto après 1 jour
 ```
 {% endraw %}
 ---
@@ -226,7 +229,8 @@ Chaque étape enregistre la durée automatiquement (avec le suivi activé) :
 ```python
 status = await tracking.get_status(pipeline_id)
 for step in status.steps:
-    print(f"{step.name}: {step.duration_ms}ms")
+    if step.started_at and step.finished_at:
+        print(f"{step.task_name}: {(step.finished_at - step.started_at).total_seconds():.3f}s")
 ```
 {% endraw %}
 Identifiez les étapes les plus lentes → cibles d'optimisation.
@@ -464,8 +468,9 @@ async def benchmark(pipeline, iterations=10):
 {% raw %}
    ```python
    status = await tracking.get_status(pipeline_id)
-   slowest = max(status.steps, key=lambda s: s.duration_ms)
-   print(f"Étape la plus lente : {slowest.name} à {slowest.duration_ms}ms")
+   done = [s for s in status.steps if s.started_at and s.finished_at]
+   slowest = max(done, key=lambda s: s.finished_at - s.started_at)
+   print(f"Étape la plus lente : {slowest.task_name}")
    ```
 {% endraw %}
 2. Profilez avec cProfile pour voir où le temps est passé

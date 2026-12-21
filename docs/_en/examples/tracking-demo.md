@@ -116,20 +116,19 @@ The tracking manager must be attached **before** calling `pipeline.kiq()`.
 
 ### Inspecting Status
 
-After execution, the `PipelineStatus` object contains:
+After execution, the `PipelineStatusInfo` object contains:
 
 - `status` — Overall status (`COMPLETED`, `FAILED`, etc.)
-- `steps` — List of `StepStatus` objects, one per step
-- `started_at` / `completed_at` — Timestamps
-- `duration_ms` — Total execution time
+- `steps` — List of `StepStatusInfo` objects, one per step
+- `started_at` / `finished_at` — Timestamps
 - `result` — Final return value (if completed)
 
-Each `StepStatus` includes:
+Each `StepStatusInfo` includes:
 
-- `step_name` — Task name
+- `task_name` — Task name
 - `status` — Step's status
-- `duration_ms` — How long the step took
-- `result` — Step's return value
+- `started_at` / `finished_at` — Timestamps
+- `error` — Error message if the step failed
 
 ---
 
@@ -150,9 +149,11 @@ You'll also see log messages from the slow_task calls with 1-second delays.
 
 ```python
 for step in status.steps:
-    logger.info(f"Step '{step.step_name}' took {step.duration_ms:.0f}ms")
-    if step.result:
-        logger.info(f"  Result: {step.result}")
+    if step.started_at and step.finished_at:
+        seconds = (step.finished_at - step.started_at).total_seconds()
+        logger.info(f"Step '{step.task_name}' took {seconds:.2f}s")
+    if step.error:
+        logger.info(f"  Error: {step.error}")
 ```
 
 ### Track Multiple Pipelines

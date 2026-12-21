@@ -343,8 +343,11 @@ broker.add_middlewares(PipelineMiddleware())  # Obligatoire
 **Solution** : Passez à `RedisStreamBroker` avec un backend de résultats partagé :
 
 ```python
-from taskiq_flow.broker import RedisStreamBroker
-broker = RedisStreamBroker(redis_url="redis://localhost:6379")
+from taskiq_redis import RedisAsyncResultBackend, RedisStreamBroker  # nécessite taskiq-flow[brokers]
+
+broker = RedisStreamBroker(url="redis://localhost:6379").with_result_backend(
+    RedisAsyncResultBackend("redis://localhost:6379"),
+)
 ```
 
 ### Connexion WebSocket Refusée

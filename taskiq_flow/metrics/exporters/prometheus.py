@@ -8,6 +8,7 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -36,12 +37,18 @@ def get_metrics_endpoint(
     Args:
         registry: Optional custom Prometheus registry. If None, uses
             the global registry or the MetricsCollector's registry.
-        include_defaults: Whether to include Python/process defaults.
+        include_defaults: Deprecated and ignored.
 
     Returns:
         Async callable that returns a Response with metrics payload.
 
     """
+    if include_defaults:
+        warnings.warn(
+            "include_defaults is ignored and will be removed",
+            DeprecationWarning,
+            stacklevel=2,
+        )
 
     async def endpoint() -> Response:
         """Generate Prometheus-format metrics response."""

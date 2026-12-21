@@ -14,182 +14,68 @@ color_scheme: dark
 
 ## HookManager
 
-Central event bus that collects pipeline execution events and dispatches them to subscribers.
+Central event bus: `PipelineMiddleware` and `Pipeline.kiq()` dispatch events to it,
+it calls your callbacks and forwards events to transports (WebSocket bridge).
 
 ```python
+from taskiq_flow import PipelineMiddleware
 from taskiq_flow.hooks import HookManager
 
 hook_manager = HookManager()
-pipeline = Pipeline(broker).with_hooks(hook_manager)
+broker.add_middlewares(PipelineMiddleware(hook_manager=hook_manager))
+pipeline = Pipeline(broker, first_task).with_hooks(hook_manager)
 ```
 
-**Events emitted**:
+**Events emitted**: `PipelineStartEvent`, `StepStartEvent`, `StepCompleteEvent`,
+`StepErrorEvent`, `StepRetryEvent`, `PipelineCompleteEvent`, `PipelineErrorEvent`.
 
-- `PipelineStartEvent` — Pipeline execution started
-- `StepStartEvent` — A step started
-- `StepCompleteEvent` — A step completed
-- `PipelineCompleteEvent` — Pipeline finished successfully
-- `StepErrorEvent` — A step failed
-- `PipelineErrorEvent` — Pipeline failed
-
-### Adding Custom Hooks
+### Registering Callbacks
 
 ```python
-class MyHook:
-    async def on_pipeline_start(self, event):
-        print(f"Pipeline {event.pipeline_id} started")
+async def on_step_complete(event):
+    print(f"{event.task_name} finished in {event.duration:.2f}s")
 
-    async def on_step_complete(self, event):
-        print(f"Step {event.step_name} finished in {event.duration_ms}ms")
+hook_manager.register("StepCompleteEvent", on_step_complete)
 
-hook = MyHook()
-hook_manager.add_hook(hook)
+# Optional filter, applied to this callback only
+hook_manager.register(
+    "PipelineErrorEvent",
+    alert,
+    filter_fn=lambda e: e.pipeline_id.startswith("billing-"),
+)
 ```
 
-**Hook methods** (all optional):
-
-| Method | Event |
-|--------|-------|
-| `on_pipeline_start(event: PipelineStartEvent)` | Pipeline started |
-| `on_step_start(event: StepStartEvent)` | Step starting |
-| `on_step_complete(event: StepCompleteEvent)` | Step finished |
-| `on_pipeline_complete(event: PipelineCompleteEvent)` | Pipeline completed |
-| `on_step_error(event: StepErrorEvent)` | Step failed |
-| `on_pipeline_error(event: PipelineErrorEvent)` | Pipeline error |
+`register(event_type, callback, filter_fn=None)` accepts sync or async callables.
+`event_type` is the event class name (or `EventType.STEP_COMPLETE`, …).
 
 ---
 
 ## Event Types
 
-All events are Pydantic models with a `type` discriminator.
+All events derive from `PipelineEvent` (Pydantic) and share
+`pipeline_id: str`, `timestamp: datetime` (UTC) and `event_type: EventType`.
 
-### PipelineStartEvent
-
-```python
-from taskiq_flow.hooks import PipelineStartEvent
-
-event = PipelineStartEvent(
-    pipeline_id="my_pipeline",
-    pipeline_type="sequential",
-    timestamp=datetime.now(),
-    input=initial_data
-)
-```
-
-**Fields**:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `type` | `Literal["PipelineStartEvent"]` | Event type discriminator |
-| `pipeline_id` | `str` | Pipeline instance ID |
-| `pipeline_type` | `str` | `"sequential"` or `"dataflow"` |
-| `timestamp` | `datetime` | Event time |
-| `input` | `Any` | Initial input data |
-
----
-
-### StepStartEvent
+| Event | Extra fields |
+|-------|--------------|
+| `PipelineStartEvent` | `task_count` |
+| `StepStartEvent` | `step_index`, `task_name`, `task_id`, `attempt` |
+| `StepCompleteEvent` | `step_index`, `task_name`, `task_id`, `result`, `duration` (s), `attempt` |
+| `StepErrorEvent` | `step_index`, `task_name`, `task_id`, `error`, `attempt`, `max_attempts` |
+| `StepRetryEvent` | `step_index`, `task_name`, `task_id`, `error`, `attempt`, `max_attempts`, `wait_time` |
+| `PipelineCompleteEvent` | `result`, `duration` (s), `success_rate` |
+| `PipelineErrorEvent` | `error`, `failed_steps` |
 
 ```python
-from taskiq_flow.hooks import StepStartEvent
+from taskiq_flow.hooks import PipelineErrorEvent, StepErrorEvent
 
-event = StepStartEvent(
+event = StepErrorEvent(
     pipeline_id="my_pipeline",
-    step_name="process_data",
-    step_index=2,
-    task_id="task_abc123",
-    timestamp=datetime.now()
-)
-```
-
-**Fields**:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `type` | `Literal["StepStartEvent"]` | Event type |
-| `pipeline_id` | `str` | Origin pipeline |
-| `step_name` | `str` | Task name |
-| `step_index` | `int` | Position in pipeline (0-indexed) |
-| `task_id` | `str` | Underlying taskiq task ID |
-| `timestamp` | `datetime` | Event time |
-
----
-
-### StepCompleteEvent
-
-```python
-from taskiq_flow.hooks import StepCompleteEvent
-
-event = StepCompleteEvent(
-    pipeline_id="my_pipeline",
-    step_name="process_data",
-    step_index=2,
-    result={"processed": 42},
-    duration_ms=150.5,
-    timestamp=datetime.now()
-)
-```
-
-**Fields**:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `type` | `Literal["StepCompleteEvent"]` | Event type |
-| `pipeline_id` | `str` | Origin pipeline |
-| `step_name` | `str` | Completed task |
-| `step_index` | `int` | Step position |
-| `result` | `Any` | Task return value |
-| `duration_ms` | `float` | Execution time in milliseconds |
-| `timestamp` | `datetime` | Event time |
-
----
-
-### PipelineCompleteEvent
-
-```python
-from taskiq_flow.hooks import PipelineCompleteEvent
-
-event = PipelineCompleteEvent(
-    pipeline_id="my_pipeline",
-    pipeline_type="dataflow",
-    status="COMPLETED",
-    duration_ms=1250.3,
-    result={"final": "output"},
-    timestamp=datetime.now()
-)
-```
-
-**Fields**:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `type` | `Literal["PipelineCompleteEvent"]` | Event type |
-| `pipeline_id` | `str` | Pipeline ID |
-| `pipeline_type` | `str` | Pipeline type |
-| `status` | `str` | `"COMPLETED"`, `"FAILED"`, `"CANCELLED"` |
-| `duration_ms` | `float` | Total execution time |
-| `result` | `Any` | Final pipeline result |
-| `timestamp` | `datetime` | Event time |
-
----
-
-### Error Events
-
-```python
-from taskiq_flow.hooks import StepErrorEvent, PipelineErrorEvent
-
-step_error = StepErrorEvent(
-    pipeline_id="my_pipeline",
-    step_name="failing_task",
+    step_index=1,
+    task_name="failing_task",
+    task_id="abc",
     error="ValueError: invalid input",
-    timestamp=datetime.now()
 )
-
-pipeline_error = PipelineErrorEvent(
-    pipeline_id="my_pipeline",
-    error="Pipeline aborted after 3 failures",
-    timestamp=datetime.now()
-)
+await hook_manager.dispatch(event)
 ```
 
 ---
@@ -257,69 +143,21 @@ The endpoint:
 
 ---
 
-### get_websocket_server ⚠️ Deprecated
+### Standalone Server (removed)
 
-:::warning Deprecated since v1.1
-The function `get_websocket_server()` and class `PipelineWebSocketServer` were removed in v1.1. The standalone picows WebSocket server is no longer supported. Use the FastAPI WebSocket integration instead.
-:::
-
-```python
-from taskiq_flow.integration.websocket import get_websocket_server
-
-server = get_websocket_server(
-    host="0.0.0.0",
-    port=8765,
-    transport=None  # Uses default WebSocketTransport
-)
-await server.start_server()
-```
-
-:::danger Raises RuntimeError
-Calling `get_websocket_server()` always raises `RuntimeError`. Use the FastAPI integration instead:
-
-```python
-from fastapi import FastAPI, WebSocket
-from taskiq_flow.integration.websocket.fastapi_ws import fastapi_websocket_endpoint
-
-app = FastAPI()
-
-@app.websocket("/ws/{pipeline_id}")
-async def ws_endpoint(websocket: WebSocket, pipeline_id: str):
-    await fastapi_websocket_endpoint(websocket, pipeline_id)
-```
-:::
+The picows-based `PipelineWebSocketServer` was removed in v1.1. Mount the
+FastAPI endpoint above instead.
 
 ---
 
 ## Event Filtering
 
-Reduce traffic by filtering events:
+- **Per pipeline**: clients connect to `/ws/{pipeline_id}` and only receive
+  that pipeline's events.
+- **Per callback**: `hook_manager.register(event_type, callback, filter_fn=...)`.
+- **Client side**: ignore unwanted `event_type` values in the browser.
 
-```python
-from taskiq_flow.hooks import EventFilter
-
-# Only specific pipelines
-filter = EventFilter(pipeline_ids=["pipeline_1", "pipeline_2"])
-
-# Only step events
-filter = EventFilter(event_types=["StepStartEvent", "StepCompleteEvent"])
-
-# Both
-filter = EventFilter(
-    pipeline_ids=["*"],  # all pipelines (or specific)
-    event_types=["StepCompleteEvent", "PipelineCompleteEvent"]
-)
-
-hook_manager.add_filter(filter)
-```
-
-### EventFilter Logic
-
-```
-Event → Check pipeline_id match? → Check event_type match? → Emit?
-```
-
-Both filters are **ANDed** internally: an event passes if it matches *both* the pipeline_ids AND event_types filters. Use `"*"` to match all.
+There is no global filter on what the WebSocket bridge broadcasts.
 
 ---
 
@@ -372,8 +210,7 @@ All messages are JSON with a `type` field:
 {
   "type": "StepCompleteEvent",
   "pipeline_id": "pipeline_123",
-  "step_name": "process_data",
-  "duration_ms": 150.2,
+  "task_name": "process_data",
   "timestamp": "2026-05-05T16:30:00Z"
 }
 ```
@@ -515,7 +352,7 @@ server {
 |-----------|------|
 | `HookManager` | Collect events from pipelines |
 | `BaseEvent` subclasses | Structured event data |
-| `EventFilter` | Selectively broadcast events |
+| `register(..., filter_fn=)` | Filter events per callback |
 | `setup_websocket_bridge()` | Connects HookManager to WebSocket transport |
 | `FastAPIWebSocketManager` | WebSocket client management (singleton) |
 | `fastapi_websocket_endpoint()` | FastAPI WebSocket route handler |
