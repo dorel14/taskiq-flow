@@ -127,6 +127,7 @@ class LabelBasedScheduler:
         """
         self.broker = broker
         self._schedules: dict[str, dict[str, Any]] = {}
+        self._entries: dict[str, dict[str, Any]] = {}
 
         # Note: The broker should have a LabelScheduleSource added to it
         # before using this scheduler. This can be done by the user
@@ -197,12 +198,13 @@ class LabelBasedScheduler:
 
         # Register the task with the broker using a module-level function
         # This ensures the task is picklable for distributed brokers
-        task = self.broker.task(name=task_name)(_execute_scheduled_pipeline)
+        task = self.broker.task(task_name=task_name)(_execute_scheduled_pipeline)
 
-        # Create schedule entry in the format expected by LabelScheduleSource
+        # Create schedule entry in the format expected by LabelScheduleSource;
+        # its args are those of _execute_scheduled_pipeline(pipeline_id, args, kwargs)
         schedule_entry: dict[str, Any] = {
-            "args": list(args),
-            "kwargs": kwargs or {},
+            "args": [pipeline.pipeline_id, list(args), kwargs or {}],
+            "kwargs": {},
             "labels": {},
             "schedule_id": label,
         }
@@ -219,7 +221,9 @@ class LabelBasedScheduler:
         if "schedule" not in task.labels:
             task.labels["schedule"] = []
 
-        task.labels["schedule"].append(schedule_entry)
+        if enabled:
+            task.labels["schedule"].append(schedule_entry)
+        self._entries[label] = schedule_entry
 
         # Store schedule info
         self._schedules[label] = {
@@ -333,6 +337,18 @@ class LabelBasedScheduler:
         """
         return list(self._schedules.values())
 
+    def _set_label_entry(self, label: str, present: bool) -> None:
+        """Add or drop the schedule entry LabelScheduleSource reads from labels."""
+        task = self.broker.find_task(self._schedules[label]["task_name"])
+        if task is None:
+            return
+        entries = [
+            e for e in task.labels.get("schedule", []) if e.get("schedule_id") != label
+        ]
+        if present and label in self._entries:
+            entries.append(self._entries[label])
+        task.labels["schedule"] = entries
+
     def enable_schedule(self, label: str) -> bool:
         """
         Enable a schedule.
@@ -347,6 +363,7 @@ class LabelBasedScheduler:
         schedule = self._schedules.get(label)
         if schedule:
             schedule["enabled"] = True
+            self._set_label_entry(label, present=True)
             logger.info("Schedule enabled", extra={"label": label})
             return True
         return False
@@ -365,6 +382,7 @@ class LabelBasedScheduler:
         schedule = self._schedules.get(label)
         if schedule:
             schedule["enabled"] = False
+            self._set_label_entry(label, present=False)
             logger.info("Schedule disabled", extra={"label": label})
             return True
         return False
@@ -381,7 +399,9 @@ class LabelBasedScheduler:
 
         """
         if label in self._schedules:
+            self._set_label_entry(label, present=False)
             del self._schedules[label]
+            self._entries.pop(label, None)
             logger.info("Schedule removed", extra={"label": label})
             return True
         return False
