@@ -55,6 +55,8 @@ pip install "taskiq-flow[scientific]"
 
 > **Note**: `fastapi` and `uvicorn` are included in the core install and are always available.
 
+> **Security**: NumPy and XArray values are stored as plain JSON. Zarr objects are stored with `pickle`, which is **disabled by default** because unpickling data read from a shared Redis/SQLite backend can execute arbitrary code. If every backend is trusted, enable it with `TASKIQ_FLOW_ALLOW_PICKLE=1` or `taskiq_flow.serialization.set_allow_pickle(True)`.
+
 ---
 
 ## Verify Installation

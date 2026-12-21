@@ -3,12 +3,60 @@ Custom serialization for scientific arrays (NumPy, XArray, Zarr).
 
 This module provides optional support for serializing/deserializing these types
 to/from JSON-compatible format using base64 encoding.
+
+Security: Zarr objects (and legacy ``xarray_pickle`` payloads) go through
+``pickle``. Unpickling data read back from Redis or SQLite executes code if
+an attacker can write to that backend, so pickle is **disabled by default**.
+Enable it only for trusted backends, with ``TASKIQ_FLOW_ALLOW_PICKLE=1`` or
+:func:`set_allow_pickle`.
 """
 
 import base64
 import json
+import logging
+import os
 import pickle
 from typing import Any
+
+logger = logging.getLogger(__name__)
+
+_PICKLE_ENV_VAR = "TASKIQ_FLOW_ALLOW_PICKLE"
+_allow_pickle = os.getenv(_PICKLE_ENV_VAR, "").strip().lower() in {"1", "true", "yes"}
+
+
+class PickleDisabledError(ValueError):
+    """Raised when a payload needs pickle while pickle is disabled."""
+
+
+def set_allow_pickle(enabled: bool) -> None:
+    """
+    Allow or forbid pickle for Zarr / legacy XArray payloads.
+
+    Only enable it when every storage backend (Redis, SQLite) is trusted:
+    unpickling attacker-controlled data executes arbitrary code.
+    """
+    global _allow_pickle  # noqa: PLW0603
+    _allow_pickle = enabled
+    if enabled:
+        logger.warning(
+            "Pickle serialization enabled: only use trusted storage backends.",
+        )
+
+
+def is_pickle_allowed() -> bool:
+    """Return whether pickle (de)serialization is currently allowed."""
+    return _allow_pickle
+
+
+def _require_pickle(kind: str) -> None:
+    if not _allow_pickle:
+        raise PickleDisabledError(
+            f"{kind} payloads use pickle, which is disabled by default because "
+            "unpickling data from a shared backend can execute arbitrary code. "
+            f"If your storage is trusted, set {_PICKLE_ENV_VAR}=1 or call "
+            "taskiq_flow.serialization.set_allow_pickle(True).",
+        )
+
 
 # Optional imports
 try:
@@ -58,7 +106,8 @@ class ScientificArrayEncoder(json.JSONEncoder):
                 "data": data_dict,
             }
         if HAS_ZARR and isinstance(obj, (zarr.Array, zarr.Group)):
-            # Serialize Zarr objects using pickle as fallback
+            # Serialize Zarr objects using pickle as fallback (opt-in, see above)
+            _require_pickle("Zarr")
             data = base64.b64encode(pickle.dumps(obj)).decode("ascii")
             return {
                 "__scientific_array__": True,
@@ -87,11 +136,13 @@ def scientific_array_hook(dct: Any) -> Any:
                 return xr.Dataset.from_dict(data_dict)
             return xr.DataArray.from_dict(data_dict)
         if arr_type == "xarray_pickle" and HAS_XARRAY:
-            # Deserialize XArray from pickle bytes
+            # Deserialize XArray from pickle bytes (opt-in, see above)
+            _require_pickle("XArray (pickle)")
             data = base64.b64decode(dct["data"])
             return pickle.loads(data)  # noqa: S301
         if arr_type == "zarr" and HAS_ZARR:
-            # Deserialize Zarr objects using pickle (fallback)
+            # Deserialize Zarr objects using pickle (opt-in, see above)
+            _require_pickle("Zarr")
             data = base64.b64decode(dct["data"])
             return pickle.loads(data)  # noqa: S301
     return dct
