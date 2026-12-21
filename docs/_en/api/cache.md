@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Dogpile-based caching with cache stampede semantics**
 
-> **Version**: {VERSION} | **New in v1.2.0** | **Module**: `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
+> **Version**: {{ site.version }} | **New in v1.2.0** | **Module**: `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
 
 ---
 

@@ -298,12 +298,11 @@ class TestSecurityIntegration:
             api_keys={"test-key": {"role": "admin", "pipelines": ["*"]}},
         )
 
-        # Note: create_visualization_api only takes broker and optional app
-        # Security is configured separately via SecurityMiddleware
-        api = create_visualization_api(broker)
+        api = create_visualization_api(broker, config=config)
 
-        assert api is not None
-        assert config.security_enabled is True
+        assert api.config is config
+        assert api.app.state.auth_provider is not None
+        assert api.app.state.authorization is not None
 
 
 if __name__ == "__main__":

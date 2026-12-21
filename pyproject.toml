@@ -23,10 +23,9 @@ classifiers = [
   "Topic :: System :: Networking",
   "Typing :: Typed",
 ]
-version = "1.1.0"
+version = "1.2.2"
 dependencies = [
   "aiosqlite>=0.22.1",
-  "dogpile-cache>=1.5.0",
   "fastapi>=0.136.1",
   # "flameprof>=0.4",  # moved to optional profiling
   "httpx>=0.28.1",
@@ -103,10 +102,29 @@ include = [
     "/LICENSE",
 ]
 
-# --- CONFIGURATION SEMANTIC RELEASE V9 ---
+# --- SEMANTIC RELEASE (v10) ---
+# The release workflow on master stamps every file below in the release commit.
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
-build_command = "uv build"
+version_variables = [
+  "taskiq_flow/__init__.py:__version__",
+  "docs/_config.yml:version",
+  "README.md:Version",
+]
+# Keep uv.lock in step with the new version inside the release commit.
+build_command = "uv lock --upgrade-package taskiq-flow && git add uv.lock && uv build"
+
+[tool.semantic_release.changelog]
+mode = "update"
+insertion_flag = "<!-- version list -->"
+exclude_commit_patterns = [
+  '^chore\(deps',
+  '^Merge ',
+  '^docs: auto-update llms',
+]
+
+[tool.semantic_release.changelog.default_templates]
+changelog_file = "CHANGELOG.md"
 
 [tool.semantic_release.branches.master]
 match = "master"

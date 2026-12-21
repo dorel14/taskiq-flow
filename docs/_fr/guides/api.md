@@ -6,7 +6,7 @@ nav_order: 28
 
 **Gestion de pipelines via FastAPI : exécution distante, visualisation, tableaux de bord**
 
-> **Version** : {VERSION} | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
+> **Version** : {{ site.version }} | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -47,7 +47,7 @@ pipeline = DataflowPipeline.from_tasks(broker, [process])
 pipeline.pipeline_id = "my_pipeline"
 
 # 3. Create FastAPI app with visualization API
-app = FastAPI(title="Taskiq-Flow API", version="{VERSION}")
+app = FastAPI(title="Taskiq-Flow API", version="1.0.0")
 viz_api = create_visualization_api(broker, app)
 viz_api.add_pipeline("my_pipeline", pipeline)
 
@@ -607,7 +607,7 @@ config = TaskiqFlowConfig(
         },
     },
 )
-viz_api = create_visualization_api(broker)  # lit config automatiquement
+viz_api = create_visualization_api(broker, config=config)
 
 # verify_pipeline_access dépend de get_current_user + authorization
 # → utilisez-la directement sur vos endpoints protégés
@@ -668,7 +668,7 @@ config = TaskiqFlowConfig(
     auth_provider="api_key",
     api_keys={"admin-key": {"role": "admin", "pipelines": ["*"], "permissions": ["read", "execute", "admin"]}},
 )
-app = create_visualization_api(broker)  # sécurité auto-configurée depuis config
+app = create_visualization_api(broker, config=config).app  # sécurité branchée depuis config
 ```
 {% endraw %}
 ### Pourquoi cette approche hybride ?

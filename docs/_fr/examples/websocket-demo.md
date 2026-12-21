@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Streaming d'événements en temps réel via WebSockets**
 
-> **Version** : {VERSION} | **Fichier** : `examples/websocket_demo.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/websocket_demo.py`
 
 ---
 
@@ -150,7 +150,7 @@ ws.onmessage = (event) => {
 
     switch (data.type) {
         case 'StepCompleteEvent':
-            console.log(`Étape ${data.step_name} finie:`, data.result);
+            console.log(`Étape ${data.task_name} finie:`, data.result);
             break;
         case 'PipelineCompleteEvent':
             console.log('Pipeline terminé avec statut:', data.status);
@@ -173,12 +173,12 @@ Lorsque le pipeline s'exécute, les événements suivants sont broadcastés :
 
 2. **StepStartEvent** (pour add_one)
    ```json
-   {"type": "StepStartEvent", "pipeline_id": "websocket_demo", "step_name": "add_one", ...}
+   {"type": "StepStartEvent", "pipeline_id": "websocket_demo", "task_name": "add_one", ...}
    ```
 
 3. **StepCompleteEvent** (pour add_one)
    ```json
-   {"type": "StepCompleteEvent", "pipeline_id": "websocket_demo", "step_name": "add_one", "result": 6, "duration_ms": 1.2, ...}
+   {"type": "StepCompleteEvent", "pipeline_id": "websocket_demo", "task_name": "add_one", "result": 6, ...}
    ```
 
 4. **StepStartEvent** (pour multiply_by_two)
@@ -241,16 +241,10 @@ pipeline2.pipeline_id = "pipeline_2"
 Les clients peuvent s'abonner aux IDs de pipeline spécifiques via `/ws/{pipeline_id}`.
 
 ### Filtrage d'Événements
-```python
-from taskiq_flow.hooks import EventFilter
 
-# Only send step completion events
-filter = EventFilter(
-    pipeline_ids=["*"],
-    event_types=["StepCompleteEvent", "PipelineCompleteEvent"]
-)
-hook_manager.add_filter(filter)
-```
+Le pont envoie tous les événements du pipeline abonné. Filtrez côté client
+(`if (data.type !== "StepCompleteEvent") return;`) ou, pour les callbacks côté
+serveur, passez `filter_fn` à `hook_manager.register(...)`.
 
 ---
 

@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Pipeline, DataflowPipeline, PipelineMiddleware, PipelineContext, and core exceptions**
 
-> **Version**: {VERSION} | **Module**: `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
+> **Version**: {{ site.version }} | **Module**: `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
 
 ---
 
@@ -39,17 +39,15 @@ Pipeline(
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `call_next` | `call_next(task, *args, **kwargs) -> Pipeline` | Chain a task; passes previous result as first arg |
-| `call_after` | `call_after(task, *args, **kwargs) -> Pipeline` | Run task without consuming previous result |
-| `map` | `map(task, max_parallel=None, output_name=None) -> Pipeline` | Apply task to each element of iterable result |
-| `filter` | `filter(task) -> Pipeline` | Keep elements where task returns truthy |
+| `call_next` | `call_next(task, param_name=None, **kwargs) -> Pipeline` | Chain a task; passes previous result as first arg |
+| `call_after` | `call_after(task, **kwargs) -> Pipeline` | Run task without consuming previous result |
+| `map` | `map(task, param_name=None, skip_errors=False) -> Pipeline` | Apply task to each element of iterable result |
+| `filter` | `filter(task, param_name=None, skip_errors=False) -> Pipeline` | Keep elements where task returns truthy |
 | `group` | `group(tasks, param_names=None) -> Pipeline` | Run multiple tasks in parallel from same input |
 | `kiq` | `kiq(*args, **kwargs) -> Task` | Start pipeline execution |
 | `with_tracking` | `with_tracking(tracking_manager) -> Pipeline` | Attach tracking manager |
 | `with_hooks` | `with_hooks(hook_manager) -> Pipeline` | Attach hook manager for events |
-| `with_retry` | `with_retry(...) -> Pipeline` | Configure retry policy |
-| `with_timeout` | `with_timeout(seconds) -> Pipeline` | Set timeout |
-| `with_context` | `with_context(enable=True) -> Pipeline` | Enable passing PipelineContext to tasks |
+| `with_options` | `with_options(fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Execution options (retries go on `@pipeline_task`) |
 
 **Example**:
 
@@ -58,7 +56,7 @@ pipeline = (
     Pipeline(broker)
     .call_next(task1)
     .call_next(task2, factor=2)
-    .map(task3, max_parallel=10)
+    .map(task3)
     .filter(validate)
     .with_tracking(tracking)
 )
@@ -154,54 +152,47 @@ broker.add_middlewares(PipelineMiddleware())
 
 ### PipelineContext
 
-Metadata passed to tasks when `with_context(enable=True)` is set.
+Small helper to read the result of an earlier task from the result backend.
 
 ```python
-from taskiq_flow import PipelineContext
+from taskiq_flow.utils import PipelineContext
 
-@broker.task
-async def my_task(data: str, context: PipelineContext):
-    print(f"Pipeline: {context.pipeline_id}")
-    print(f"Step: {context.step_index}")
-    print(f"Task ID: {context.task_id}")
+ctx = PipelineContext(broker)
+value = await ctx.get_result(task_id)  # RuntimeError if missing, not ready or failed
 ```
 
-**Fields**:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `pipeline_id` | `str` | Unique pipeline instance ID |
-| `step_index` | `int` | Current step number (0-indexed) |
-| `task_id` | `str` | Underlying taskiq task ID |
-| `execution_mode` | `str` | `"sequential"`, `"parallel"`, `"map_reduce"` |
-| `started_at` | `datetime` | Pipeline start timestamp |
-| `broker` | `BaseBroker` | Reference to broker instance |
+| Member | Description |
+|--------|-------------|
+| `PipelineContext(broker)` | Wraps the broker and its result backend |
+| `await get_result(task_id)` | Return value of that task |
 
 ---
 
 ## Core Exceptions
 
-All exceptions inherit from `TaskiqFlowError` base class.
+Pipeline exceptions inherit from `PipelineError` (itself a `taskiq.TaskiqError`).
+DAG construction problems (cycles, duplicate outputs, missing output name) raise `ValueError`.
 
 ```python
-from taskiq_flow import TaskiqFlowError
+from taskiq_flow import AbortPipeline, PipelineError
+from taskiq_flow.exceptions import FilterError, MappingError, StepError
 ```
 
 | Exception | Meaning | Typical Cause |
 |-----------|---------|--------------|
-| `PipelineError` | Generic pipeline failure | Step failed |
-| `CycleError` | Circular dependency detected | DAG has cycle |
-| `TaskNotFoundError` | Task not in registry | Missing task in DataflowPipeline |
-| `InvalidOutputError` | Output key conflict | Two tasks declare same output |
-| `ConfigurationError` | Invalid pipeline config | Missing middleware, bad parameters |
-| `TrackingError` | Tracking operation failed | Storage unavailable |
+| `PipelineError` | Base class for pipeline failures | — |
+| `StepError` | A step failed | Subclass of `PipelineError` |
+| `MappingError` | A map step failed | Raised by `.map()` steps |
+| `FilterError` | A filter step failed | Raised by `.filter()` steps |
+| `AbortPipeline` | Stop the pipeline on purpose | Raise it from a task |
+| `ValueError` | Invalid DAG | Circular dependency, two tasks declaring the same output |
 
 **Example handling**:
 
 ```python
 try:
     result = await pipeline.kiq(data)
-except CycleError as e:
+except ValueError as e:  # raised while building the DAG
     print(f"DAG cycle detected: {e}")
 except PipelineError as e:
     print(f"Pipeline failed: {e}")

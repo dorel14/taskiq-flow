@@ -7,7 +7,7 @@ permalink: /fr/examples/
 
 **Exemples fonctionnels démontrant les fonctionnalités et motifs clés de Taskiq-Flow**
 
-> **Version** : {VERSION} | **Lié** : [Guide de Démarrage Rapide]({{ '/fr/quickstart/' | relative_url }})
+> **Version** : {{ site.version }} | **Lié** : [Guide de Démarrage Rapide]({{ '/fr/quickstart/' | relative_url }})
 
 ---
 

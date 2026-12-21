@@ -9,6 +9,7 @@ import io
 import logging
 import pstats
 import time
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import (
@@ -124,14 +125,19 @@ def generate_flamegraph(
     Args:
         profiler: A `Profiler` instance that has already been used.
         output_path: Path to write the SVG file.
-        flameprof_path: Path to the `flameprof` executable if not in PATH.
+        flameprof_path: Deprecated and ignored: the `flameprof` package is used.
 
     Raises:
         ImportError: If flameprof is not installed.
         FileNotFoundError: If flameprof executable not found.
 
     """
-    # Removed unnecessary executable check; use package when available
+    if flameprof_path != "flameprof":
+        warnings.warn(
+            "flameprof_path is ignored and will be removed",
+            DeprecationWarning,
+            stacklevel=2,
+        )
 
     if not HAS_FLAMEPROF:
         raise ImportError("flameprof package is required for flamegraph generation")

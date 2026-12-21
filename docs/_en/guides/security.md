@@ -23,7 +23,7 @@ Security features are configured in the `TaskiqFlowConfig` object or via environ
 
 {% raw %}
 ```python
-from taskiq_flow import TaskiqFlowConfig
+from taskiq_flow.config import TaskiqFlowConfig
 
 config = TaskiqFlowConfig(
     # ---- Security toggle ----
@@ -274,8 +274,9 @@ Here is a complete example of securing a TaskIQ-Flow API with the **current** AP
 
 {% raw %}
 ```python
-from taskiq import Taskiq, InMemoryBroker
-from taskiq_flow import TaskiqFlowConfig, create_visualization_api
+from taskiq import InMemoryBroker
+from taskiq_flow import create_visualization_api
+from taskiq_flow.config import TaskiqFlowConfig
 from taskiq_flow.security import AuditLogger
 
 # ── 1. Configure security ──────────────────────────────────────────
@@ -309,8 +310,7 @@ config = TaskiqFlowConfig(
 
 # ── 2. Initialize broker and API ───────────────────────────────────
 broker = InMemoryBroker()
-taskiq = Taskiq(broker)
-app = create_visualization_api(broker)
+app = create_visualization_api(broker, config=config).app
 
 # ── 3. Optional: custom audit logger ───────────────────────────────
 audit_logger = AuditLogger()

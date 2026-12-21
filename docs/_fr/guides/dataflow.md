@@ -7,7 +7,7 @@ nav_order: 29
 
 **Construire des pipelines complexes et parallèles grâce à l'orchestration basée sur les données**
 
-> **Version** : {VERSION} | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Concepts Fondamentaux]({{ '/fr/guides/core-concepts/' | relative_url }})
+> **Version** : {{ site.version }} | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Concepts Fondamentaux]({{ '/fr/guides/core-concepts/' | relative_url }})
 
 ---
 
@@ -265,10 +265,9 @@ ready = dag.get_ready_tasks(completed={node_a})
 
 # Visualisation (nécessite networkx)
 from taskiq_flow.visualization import DAGVisualizer
-viz = DAGVisualizer(dag)
-print(viz.to_json())
-print(viz.to_graphviz())
-print(viz.visualize_ascii())
+print(DAGVisualizer.to_json(dag))
+print(DAGVisualizer.to_dot(dag))
+DAGVisualizer.print_ascii(dag)
 ```
 
 ### 4.3. Chemin Critique et Groupes Parallèles
@@ -276,14 +275,13 @@ print(viz.visualize_ascii())
 ```python
 from taskiq_flow.visualization import DAGVisualizer
 
-viz = DAGVisualizer(dag)
 
 # Chemin critique = chaîne d'exécution la plus longue
-critical = viz.detect_critical_path()
+critical = DAGVisualizer.detect_critical_path(dag)
 print(f"Chemin critique: {' → '.join(critical)}")
 
 # Groupes de tâches pouvant s'exécuter en parallèle
-groups = viz.find_parallelizable_groups()
+groups = DAGVisualizer.find_parallelizable_groups(dag)
 for i, group in enumerate(groups):
     print(f"Groupe parallèle {i}: {group}")
 ```
@@ -568,17 +566,16 @@ dot = pipeline.visualize_dot()
 ```python
 from taskiq_flow.visualization import DAGVisualizer
 
-viz = DAGVisualizer(dag)
 
 # Formats d'exportation
-viz.to_json()           # JSON pour frontend
-viz.to_cytoscape_json() # Format Cytoscape.js
-viz.to_graphviz()       # Format DOT
-viz.visualize_ascii()   # Art ASCII
+DAGVisualizer.to_json(dag)           # JSON pour frontend
+DAGVisualizer.to_cytoscape_json(dag) # Format Cytoscape.js
+DAGVisualizer.to_dot(dag)       # Format DOT
+DAGVisualizer.print_ascii(dag)   # Art ASCII
 
 # Analyse
-viz.detect_critical_path()      # Chemin d'exécution le plus long
-viz.find_parallelizable_groups()  # Tâches exécutables en parallèle
+DAGVisualizer.detect_critical_path(dag)      # Chemin d'exécution le plus long
+DAGVisualizer.find_parallelizable_groups(dag)  # Tâches exécutables en parallèle
 ```
 
 ### 10.3. Diagrammes Mermaid

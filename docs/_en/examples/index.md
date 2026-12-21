@@ -7,7 +7,7 @@ permalink: /en/examples/
 
 **Working examples demonstrating key Taskiq-Flow features and patterns**
 
-> **Version**: {VERSION} | **Related**: [Quick Start Guide]({{ '/en/quickstart/' | relative_url }})
+> **Version**: {{ site.version }} | **Related**: [Quick Start Guide]({{ '/en/quickstart/' | relative_url }})
 
 ---
 

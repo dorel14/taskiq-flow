@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Pluggable persistence layer — adapters, factory, and `StorageMiddleware`**
 
-> **Version**: {VERSION} | **New in v1.2.0** | **Module**: `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
+> **Version**: {{ site.version }} | **New in v1.2.0** | **Module**: `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
 
 ---
 

@@ -8,6 +8,8 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
+from typing import Any
+
 from prometheus_client import Counter, Gauge, Histogram
 
 # Métriques des pipelines
@@ -116,6 +118,19 @@ WORKER_MEMORY_USAGE_BYTES = Gauge(
 )
 
 
+def __getattr__(name: str) -> Any:
+    # collector/middleware import this module's counters (and hooks): load lazily
+    if name == "MetricsCollector":
+        from taskiq_flow.metrics.collector import MetricsCollector  # noqa: PLC0415
+
+        return MetricsCollector
+    if name == "MetricsMiddleware":
+        from taskiq_flow.metrics.middleware import MetricsMiddleware  # noqa: PLC0415
+
+        return MetricsMiddleware
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "ACTIVE_PIPELINES",
     "DLQ_QUEUE_SIZE",
@@ -133,4 +148,6 @@ __all__ = [
     "WEBSOCKET_MESSAGES_TOTAL",
     "WORKER_CPU_USAGE",
     "WORKER_MEMORY_USAGE_BYTES",
+    "MetricsCollector",
+    "MetricsMiddleware",
 ]

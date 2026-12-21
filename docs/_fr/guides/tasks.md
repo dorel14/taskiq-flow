@@ -6,7 +6,7 @@ nav_order: 21
 
 **Définition des tâches, décorateurs, métadonnées et gestion des ressources**
 
-> **Version** : {VERSION} | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }})
+> **Version** : {{ site.version }} | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }})
 
 ---
 
@@ -95,143 +95,75 @@ def tag(features: dict) -> list[str]:
 
 **Paramètres** :
 
-| Paramètre | Type | Description |
-|-----------|------|-------------|
-| `output` | `str` | Nom de la clé de sortie (doit correspondre aux noms de paramètres en aval) |
-| `outputs` | `list[str]` | Sorties multiples (pour les tâches renvoyant un tuple) |
-| `inputs` | `list[str]` | Dépendances d'entrée explicites (remplace la détection automatique) |
-| `description` | `str` | Description lisible de la tâche |
+| Paramètre | Type | Défaut | Description |
+|-----------|------|--------|-------------|
+| `output` | `str` | requis | Nom de la sortie |
+| `inputs` | `list[str] \| None` | inféré | Entrées (inférées depuis les paramètres de la fonction si omis) |
+| `retries` | `int` | `0` | Tentatives en plus de la première |
+| `retry_delay` | `float` | `1.0` | Délai du premier retry (secondes) |
+| `retry_backoff` | `float` | `2.0` | Multiplicateur du délai à chaque tentative |
+| `retry_jitter` | `bool` | `True` | Jitter aléatoire ±10 % sur chaque délai |
+| `max_retry_time` | `int` | `300` | Durée maximale de tous les retries (secondes) |
+| `resources` | `dict \| None` | `None` | Indications de ressources, ex. `{"estimated_memory_mb": 500}` |
 
-**Sorties multiples** :
-
-```python
-@broker.task
-@pipeline_task(outputs=["features", "metadata"])
-def split_output(data: str) -> tuple[dict, dict]:
-    features = extract_features(data)
-    metadata = extract_metadata(data)
-    return features, metadata  # tuple déballé vers les deux sorties
-```
+Pour plusieurs sorties, utilisez [`@pipeline_task_multi_output`](#23-pipeline_task_multi_output--alternative).
 
 ### 2.3. `@pipeline_task_multi_output` — Alternative
 
-Identique à `@pipeline_task(outputs=[...])` ; fourni pour plus de clarté :
+Déclare plusieurs sorties ; la tâche renvoie un dict indexé par nom de sortie :
 
 ```python
 from taskiq_flow import pipeline_task_multi_output
 
 @broker.task
-@pipeline_task_multi_output(outputs=["x", "y"])
-def split(value: int) -> tuple[int, int]:
-    return value // 2, value % 2
+@pipeline_task_multi_output(outputs={"x": int, "y": int})
+def split(value: int) -> dict[str, int]:
+    return {"x": value // 2, "y": value % 2}
 ```
 
 ---
 
 ## 3. Métadonnées des Tâches
 
-Enrichissez les tâches avec des métadonnées pour la documentation, la surveillance et la découverte automatique.
+### 3.1. Nom et Labels
 
-### 3.1. Attributs Standard
+Le nom et les labels relèvent de `@broker.task(task_name=None, **labels)` de taskiq :
 
 ```python
-@broker.task(
-    name="process_audio_track",  # Remplacer le nom auto-généré
-    labels={
-        "category": "audio_processing",
-        "priority": "high"
-    }
-)
+@broker.task(task_name="process_audio_track", category="audio_processing", priority="high")
 async def process_track(track_id: str) -> dict:
     return {"track": track_id, "status": "processed"}
 ```
 
-### 3.2. Informations Personnalisées de Tâche
+### 3.2. Lire les Métadonnées de Pipeline
 
 ```python
-from taskiq_flow import TaskInfo
+from taskiq_flow import get_pipeline_metadata
 
-task_info = TaskInfo(
-    name="extract_spectrogram",
-    description="Extraire le mel-spectrogramme d'un signal audio",
-    parameters={
-        "sample_rate": {"type": "int", "default": 22050},
-        "n_mels": {"type": "int", "default": 128}
-    },
-    outputs=["spectrogram", "sample_rate"]
-)
-
-@broker.task
-@pipeline_task(output="spectrogram", description=task_info.description)
-def extract_spectrogram(audio: np.ndarray, sample_rate: int = 22050, n_mels: int = 128):
-    # implémentation...
-    return spectrogram
+meta = get_pipeline_metadata(extract_spectrogram)
+# {"output": "spectrogram", "inputs": [...], "retries": 0, "is_pipeline_task": True, ...}
 ```
+
+Utilisez la docstring de la fonction pour une description lisible.
 
 ---
 
-## 4. Profils de Ressources
+## 4. Indications de Ressources (expérimental)
 
-Contrôlez l'allocation CPU et mémoire par tâche pour un ordonnancement conscient des ressources.
-
-### 4.1. Profil CPU
+`@pipeline_task(resources=...)` stocke des estimations CPU/RAM dans les métadonnées :
 
 ```python
-from taskiq_flow import CPUProfile
-
 @broker.task
-@CPUProfile(cpu_units=2)  # Requiert 2 cœurs CPU
-def heavy_computation(data):
-    # Cette tâche sera exécutée sur des workers avec au moins 2 cœurs
-    pass
-```
-
-**Valeurs de `cpu_units`** :
-
-| Valeur | Signification |
-|--------|---------------|
-| `0.5` | Half a core (tâche d'arrière-plan) |
-| `1` | Un cœur complet (par défaut) |
-| `2` | Deux cœurs (intensif en CPU) |
-
-### 4.2. Profil RAM
-
-```python
-from taskiq_flow import RAMProfile
-
-@broker.task
-@RAMProfile(ram_mb=2048)  # Requiert 2 Go de RAM
-def memory_intensive(data):
-    # S'exécute uniquement sur les workers avec au moins 2 Go de RAM disponible
-    pass
-```
-
-**Ordonnancement conscient des ressources** (nécessite un pool de workers compatible) :
-
-```python
-from taskiq_flow import ResourceAwareWorkerPool
-
-pool = ResourceAwareWorkerPool(
-    workers=[
-        {"cpu_cores": 4, "ram_gb": 8},
-        {"cpu_cores": 2, "ram_gb": 4},
-    ]
+@pipeline_task(
+    output="features",
+    resources={"estimated_memory_mb": 2048, "estimated_cpu_cores": 2.0},
 )
-# Les tâches sont routées vers les workers avec ressources suffisantes
+def heavy_computation(data): ...
 ```
 
-### 4.3. Profils Combinés
-
-```python
-from taskiq_flow import CPUProfile, RAMProfile
-
-@broker.task
-@CPUProfile(cpu_units=4)
-@RAMProfile(ram_mb=4096)
-def gpu_style_task(data):
-    # Tâche à hautes ressources
-    pass
-```
+Elles ne servent qu'à `ExecutionEngine(resource_aware=True, resource_profiles=...)`,
+qui est expérimental et ne route pas les tâches vers des workers précis. Voir le
+[Guide Performance]({{ '/fr/guides/performance/' | relative_url }}).
 
 ---
 
@@ -268,17 +200,14 @@ async def extract_features(audio_path: str) -> AudioFeatures:
 
 ### 5.3. Retourner Plusieurs Valeurs
 
-Les tâches peuvent retourner n'importe quel type sérialisable en JSON :
+Les tâches peuvent retourner n'importe quel type sérialisable en JSON. Pour publier
+plusieurs sorties nommées, retournez un dict et déclarez-les avec `@pipeline_task_multi_output` :
 
 ```python
 @broker.task
-def split(data: str) -> tuple[str, str]:
-    return data[:10], data[10:]  # Retourne deux valeurs
-
-# Avec @pipeline_task(outputs=["first", "second"])
-@pipeline_task(outputs=["head", "tail"])
-def split(data):
-    return data[:10], data[10:]
+@pipeline_task_multi_output(outputs={"head": str, "tail": str})
+def split(data: str) -> dict[str, str]:
+    return {"head": data[:10], "tail": data[10:]}
 # Produit deux sorties : "head" et "tail"
 ```
 
@@ -289,35 +218,23 @@ def split(data):
 ### 6.1. Retry au Niveau Tâche
 
 ```python
-@broker.task(
-    retry_policy={
-        "max_retries": 3,
-        "delay": 5.0,
-        "backoff": 2.0  # Multiplicateur d'exponential backoff
-    }
+@broker.task
+@pipeline_task(
+    output="payload",
+    retries=3,          # tentatives en plus de la première
+    retry_delay=5.0,    # premier délai, secondes
+    retry_backoff=2.0,  # multiplicateur exponentiel
 )
 async def flaky_task():
-    # Réessayera jusqu'à 3 fois avec des délais : 5s, 10s, 20s
+    # Réessayée jusqu'à 3 fois, délais d'environ 5s, 10s, 20s (±10 % de jitter)
     possibly_fails()
 ```
 
 ### 6.2. Retry au Niveau Pipeline
 
-Appliquez une politique de retry à toutes les tâches d'un pipeline :
-
-```python
-pipeline = Pipeline(broker)
-pipeline.with_retry(
-    max_attempts=3,
-    delay=2.0,         # Délai initial
-    backoff=1.5,       # Multiplicateur de backoff
-    on_retry=None      # Callback optionnel
-)
-```
-
-Toutes les tâches de ce pipeline héritent de cette politique à moins qu'elles n'en aient une propre.
-
-**Prévalence** : Le niveau tâche écrase le niveau pipeline.
+Il n'existe pas de politique de retry pour tout le pipeline : déclarez `retries`
+sur chaque tâche avec `@pipeline_task(retries=..., retry_delay=..., retry_backoff=...)`
+(voir le [Guide Retry]({{ '/fr/guides/retry/' | relative_url }})).
 
 ### 6.3. Retry Conditionnel
 
@@ -351,7 +268,7 @@ Les stratégies de retry détaillées sont couvertes dans le [Guide des Retentat
 Pour des pipelines dynamiques, utilisez `DataflowRegistry` :
 
 ```python
-from taskiq_flow import DataflowRegistry
+from taskiq_flow import DataflowRegistry, get_pipeline_metadata
 
 registry = DataflowRegistry()
 
@@ -365,7 +282,8 @@ registry.register_task(
 # Découverte depuis un module
 import my_tasks
 for task in my_tasks.ALL_TASKS:
-    registry.register_task_from_object(task)
+    meta = get_pipeline_metadata(task)
+    registry.register_task(task, output=meta["output"], inputs=meta["inputs"])
 ```
 
 Voir `examples/registry_discovery_example.py`.

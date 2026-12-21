@@ -2,7 +2,7 @@
 
 Taskiq-Flow lets you chain intensive functions together and fire them off without waiting for each to complete. Think of it as orchestration for async task workflows—you define the steps, and the library handles the execution order, data passing, and parallelism automatically.
 
-*Version: {VERSION}*
+*Version: 1.2.2*
 
 >  **International Documentation**: This project also provides documentation in [Français](README.fr.md).
 

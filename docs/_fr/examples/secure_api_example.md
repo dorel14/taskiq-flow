@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Sécurité API avec authentification, limitation de débit et audit logging**
 
-> **Version** : {VERSION} | **Fichier** : `examples/secure_api_example.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/secure_api_example.py`
 
 ---
 
@@ -65,7 +65,7 @@ pipeline.pipeline_id = "secure_demo_pipeline"
 ### 2. Configuration de Sécurité
 
 ```python
-from taskiq_flow import TaskiqFlowConfig
+from taskiq_flow.config import TaskiqFlowConfig
 
 config = TaskiqFlowConfig(
     security_enabled=True,
@@ -101,7 +101,7 @@ config = TaskiqFlowConfig(
 from fastapi import FastAPI
 from taskiq_flow import create_visualization_api
 
-app = FastAPI(title="Secure Taskiq-Flow API", version="{VERSION}")
+app = FastAPI(title="Secure Taskiq-Flow API", version="1.0.0")
 viz_api = create_visualization_api(broker, app, config=config)
 viz_api.add_pipeline("secure_demo_pipeline", pipeline)
 ```
@@ -264,7 +264,7 @@ config = TaskiqFlowConfig(
     auth_provider="jwt",
     #pragma: allowlist nextline secret
     jwt_secret="votre-secret-super-securise-très-fort",
-    jwt_algorithm="HS256",
+    # les jetons sont signés et vérifiés en HS256
 )
 ```
 
