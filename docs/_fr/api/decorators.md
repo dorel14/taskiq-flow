@@ -175,9 +175,6 @@ def my_task(): ...
 def my_task(): ...
 ```
 {% endraw %}
-Why: `@broker.task` wraps the function; `@pipeline_task` attaches metadata to the original function. Python applies decorators bottom-to-top.
-{% raw %}
-```
 
 Pourquoi: `@broker.task` enveloppe la fonction; `@pipeline_task` attache métadonnées à la fonction originale. Python applique décorateurs bas-vers-haut.
 
@@ -187,8 +184,9 @@ Pourquoi: `@broker.task` enveloppe la fonction; `@pipeline_task` attache métado
 
 Les type hints aident IDEs et linters à comprendre le dataflow:
 
+{% raw %}
 ```python
-{% endraw %}
+from typing import TypedDict
 
 class AudioFeatures(TypedDict):
     duration: float
@@ -203,8 +201,8 @@ def extract(chemin: str) -> AudioFeatures:
 @pipeline_task(output="tags")
 def tag(features: AudioFeatures) -> list[str]:  # type-safe
     return ["rapide", "électronique"]
-{% raw %}
 ```
+{% endraw %}
 
 Utiliser `TypedDict` ou modèles Pydantic pour meilleure autocomplétion IDE et vérification mypy.
 
@@ -238,8 +236,8 @@ def extract(chemin: str) -> dict:
 
 ## Exemple: Pipeline Dataflow Complet
 
+{% raw %}
 ```python
-{% endraw %}
 from taskiq_flow import DataflowPipeline, pipeline_task
 
 broker = InMemoryBroker()
@@ -265,11 +263,10 @@ pipeline = DataflowPipeline.from_tasks(broker, [charger, nettoyer, analyser])
 # Exécuter
 résultats = await pipeline.kiq_dataflow(source="data.csv")
 # résultats = {"brut": {...}, "propre": {...}, "stats": {...}}
-{% raw %}
 ```
+{% endraw %}
 
 ---
 
 *Pour API tâches complète, voir [Guide des Tâches]({{ '/fr/guides/tasks/' | relative_url }}). Pour écrire décorateurs personnalisés, étendre `BaseTaskDecorator` depuis `taskiq_flow.decorators`.*
 
-{% endraw %}

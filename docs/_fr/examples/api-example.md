@@ -274,8 +274,11 @@ Utile pour construire backends dashboard personnalisés ou outils CLI.
 
 ### 1. Utiliser Broker Persistant
 ```python
-from taskiq import RedisStreamBroker
-broker = RedisStreamBroker(redis_url="redis://localhost:6379")
+from taskiq_redis import RedisAsyncResultBackend, RedisStreamBroker  # taskiq-flow[brokers]
+
+broker = RedisStreamBroker(url="redis://localhost:6379").with_result_backend(
+    RedisAsyncResultBackend("redis://localhost:6379"),
+)
 ```
 
 ### 2. Ajouter Authentication

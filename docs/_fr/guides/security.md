@@ -28,7 +28,7 @@ d'environnement. Les principaux paramètres sont :
 
 {% raw %}
 ```python
-from taskiq_flow import TaskiqFlowConfig
+from taskiq_flow.config import TaskiqFlowConfig
 
 config = TaskiqFlowConfig(
     # ---- Activation globale ----
@@ -291,8 +291,9 @@ Voici un exemple complet utilisant l'**API actuelle** (``create_visualization_ap
 
 {% raw %}
 ```python
-from taskiq import Taskiq, InMemoryBroker
-from taskiq_flow import TaskiqFlowConfig, create_visualization_api
+from taskiq import InMemoryBroker
+from taskiq_flow import create_visualization_api
+from taskiq_flow.config import TaskiqFlowConfig
 from taskiq_flow.security import AuditLogger
 
 # ── 1. Configuration de la sécurité ───────────────────────────────
@@ -326,8 +327,7 @@ config = TaskiqFlowConfig(
 
 # ── 2. Initialisation du courtier et de l'API ─────────────────────
 broker = InMemoryBroker()
-taskiq = Taskiq(broker)
-app = create_visualization_api(broker)
+app = create_visualization_api(broker, config=config).app
 
 # ── 3. Journaliseur d'audit personnalisé (optionnel) ──────────────
 audit_logger = AuditLogger()

@@ -607,7 +607,7 @@ config = TaskiqFlowConfig(
         },
     },
 )
-viz_api = create_visualization_api(broker)  # lit config automatiquement
+viz_api = create_visualization_api(broker, config=config)
 
 # verify_pipeline_access dépend de get_current_user + authorization
 # → utilisez-la directement sur vos endpoints protégés
@@ -668,7 +668,7 @@ config = TaskiqFlowConfig(
     auth_provider="api_key",
     api_keys={"admin-key": {"role": "admin", "pipelines": ["*"], "permissions": ["read", "execute", "admin"]}},
 )
-app = create_visualization_api(broker)  # sécurité auto-configurée depuis config
+app = create_visualization_api(broker, config=config).app  # sécurité branchée depuis config
 ```
 {% endraw %}
 ### Pourquoi cette approche hybride ?
