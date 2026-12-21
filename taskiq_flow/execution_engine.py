@@ -338,7 +338,7 @@ class ExecutionEngine:
         2. All its dependencies are completed
         3. Max parallel limit not reached
         """
-        ready = []
+        ready: list[DAGNode] = []
 
         for node in self.dag.nodes:
             state = self.task_states.get(node.task)
@@ -353,9 +353,9 @@ class ExecutionEngine:
             if not deps_completed:
                 continue
 
-            # Check max parallel limit
+            # Check max parallel limit (running tasks + tasks selected so far)
             if self.max_parallel is not None:
-                current_parallel = len(self.running_tasks)
+                current_parallel = len(self.running_tasks) + len(ready)
                 if current_parallel >= self.max_parallel:
                     break
 
@@ -412,9 +412,23 @@ class ExecutionEngine:
             return_exceptions=True,
         )
 
-        # Process results
+        # Process results. AbortPipeline is collected first and re-raised after
+        # the sibling results are recorded: gather(return_exceptions=True)
+        # returns it as a value, and it must abort the pipeline rather than be
+        # treated as an ordinary task failure.
+        abort: AbortPipeline | None = None
         for task_node, result in zip(tasks, results, strict=False):
+            if isinstance(result, AbortPipeline):
+                self.running_tasks.discard(task_node.task)
+                self.task_states[task_node.task].error = result
+                self.task_states[task_node.task].state = TaskState.FAILED
+                if abort is None:
+                    abort = result
+                continue
             await self._handle_task_result(task_node, result)
+
+        if abort is not None:
+            raise abort
 
     async def _execute_task(self, task_node: DAGNode) -> Any:
         """

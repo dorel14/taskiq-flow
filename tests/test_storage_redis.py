@@ -17,12 +17,14 @@ from taskiq_flow.storage.redis import RedisStorageAdapter
 
 
 @pytest.fixture
-async def redis_storage() -> AsyncGenerator[RedisStorageAdapter, None]:
+async def redis_storage(
+    redis_test_url: str,
+) -> AsyncGenerator[RedisStorageAdapter, None]:
     """Create a Redis storage instance for testing."""
     pytest.importorskip("redis")
 
     try:
-        storage = RedisStorageAdapter("redis://localhost:6379", ttl_seconds=300)
+        storage = RedisStorageAdapter(redis_test_url, ttl_seconds=300)
     except ImportError:
         pytest.skip("redis package is not available")
 
