@@ -466,27 +466,3 @@ class DAGBuilder:
                 missing_deps[task_name] = missing_inputs
 
         return missing_deps
-
-
-class PipelineDAGBuilder(DAGBuilder):
-    """
-    DAG builder specifically for Pipeline class.
-
-    Integrates with the Pipeline class to build DAGs from
-    registered tasks.
-    """
-
-    def __init__(self, pipeline: Any) -> None:
-        """
-        Initialize the builder.
-
-        Args:
-            pipeline: The pipeline instance
-
-        """
-        self.pipeline = pipeline
-        self.registry = DataflowRegistry()
-
-    def build(self) -> DAG:
-        """Build the DAG from pipeline tasks."""
-        return self.registry.build_dag()
