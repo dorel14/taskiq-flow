@@ -181,27 +181,29 @@ async def my_task(data: str, context: PipelineContext):
 
 ## Core Exceptions
 
-All exceptions inherit from `TaskiqFlowError` base class.
+Pipeline exceptions inherit from `PipelineError` (itself a `taskiq.TaskiqError`).
+DAG construction problems (cycles, duplicate outputs, missing output name) raise `ValueError`.
 
 ```python
-from taskiq_flow import TaskiqFlowError
+from taskiq_flow import AbortPipeline, PipelineError
+from taskiq_flow.exceptions import FilterError, MappingError, StepError
 ```
 
 | Exception | Meaning | Typical Cause |
 |-----------|---------|--------------|
-| `PipelineError` | Generic pipeline failure | Step failed |
-| `CycleError` | Circular dependency detected | DAG has cycle |
-| `TaskNotFoundError` | Task not in registry | Missing task in DataflowPipeline |
-| `InvalidOutputError` | Output key conflict | Two tasks declare same output |
-| `ConfigurationError` | Invalid pipeline config | Missing middleware, bad parameters |
-| `TrackingError` | Tracking operation failed | Storage unavailable |
+| `PipelineError` | Base class for pipeline failures | — |
+| `StepError` | A step failed | Subclass of `PipelineError` |
+| `MappingError` | A map step failed | Raised by `.map()` steps |
+| `FilterError` | A filter step failed | Raised by `.filter()` steps |
+| `AbortPipeline` | Stop the pipeline on purpose | Raise it from a task |
+| `ValueError` | Invalid DAG | Circular dependency, two tasks declaring the same output |
 
 **Example handling**:
 
 ```python
 try:
     result = await pipeline.kiq(data)
-except CycleError as e:
+except ValueError as e:  # raised while building the DAG
     print(f"DAG cycle detected: {e}")
 except PipelineError as e:
     print(f"Pipeline failed: {e}")

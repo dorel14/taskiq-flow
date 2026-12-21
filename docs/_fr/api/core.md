@@ -177,26 +177,28 @@ async def my_task(data: str, context: PipelineContext):
 
 ## Exceptions Principales
 
-Toutes exceptions héritent de classe de base `TaskiqFlowError`.
+Les exceptions de pipeline héritent de `PipelineError` (elle-même une `taskiq.TaskiqError`).
+Les problèmes de construction du DAG (cycle, sortie déclarée deux fois, nom de sortie manquant) lèvent `ValueError`.
 
 ```python
-from taskiq_flow import TaskiqFlowError
+from taskiq_flow import AbortPipeline, PipelineError
+from taskiq_flow.exceptions import FilterError, MappingError, StepError
 ```
 
-| Exception | Signification | Cause Typique |
+| Exception | Signification | Cause typique |
 |-----------|---------------|---------------|
-| `PipelineError` | Échec générique pipeline | Étape échouée |
-| `CycleError` | Dépendance circulaire détectée | DAG a cycle |
-| `TaskNotFoundError` | Tâche non dans registry | Tâche manquante dans DataflowPipeline |
-| `InvalidOutputError` | Conflit clé de sortie | Deux tâches déclarent même sortie |
-| `ConfigurationError` | Config pipeline invalide | Middleware manquant, paramètres incorrects |
-| `TrackingError` | Échec opération suivi | Stockage indisponible |
+| `PipelineError` | Classe de base des échecs de pipeline | — |
+| `StepError` | Une étape a échoué | Sous-classe de `PipelineError` |
+| `MappingError` | Une étape map a échoué | Levée par `.map()` |
+| `FilterError` | Une étape filter a échoué | Levée par `.filter()` |
+| `AbortPipeline` | Arrêter le pipeline volontairement | Levée depuis une tâche |
+| `ValueError` | DAG invalide | Dépendance circulaire, deux tâches avec la même sortie |
 
 **Exemple gestion**:
 ```python
 try:
     résultat = await pipeline.kiq(données)
-except CycleError as e:
+except ValueError as e:  # raised while building the DAG
     print(f"Cycle DAG détecté: {e}")
 except PipelineError as e:
     print(f"Pipeline échoué: {e}")

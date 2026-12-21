@@ -108,16 +108,17 @@ outputs = get_task_outputs(extract_task)
 print(outputs)  # ['features']
 ```
 {% endraw %}
-### get_task_inputs(task: Callable) -> list[str]
+### get_pipeline_metadata(task: Callable) -> dict
 
 Get declared input dependencies:
 
 {% raw %}
 ```python
-from taskiq_flow import get_task_inputs
+from taskiq_flow import get_pipeline_metadata
 
-inputs = get_task_inputs(tag_task)
-print(inputs)  # ['features']
+meta = get_pipeline_metadata(tag_task)
+print(meta["inputs"])  # ['features']
+print(meta["output"])  # 'tags'
 ```
 {% endraw %}
 ### is_pipeline_task(task: Callable) -> bool
@@ -132,16 +133,17 @@ if is_pipeline_task(my_function):
     print("This is a pipeline task with output declarations")
 ```
 {% endraw %}
-### resolve_task_dependencies(tasks: list[Callable]) -> dict
+### DAGBuilder.from_tasks(tasks: list[Callable]) -> DAG
 
 Build dependency map:
 
 {% raw %}
 ```python
-from taskiq_flow import resolve_task_dependencies
+from taskiq_flow import DAGBuilder
 
-deps = resolve_task_dependencies([task_a, task_b, task_c])
-# Returns: {task_a: [], task_b: ['features'], task_c: ['tags']}
+dag = DAGBuilder.from_tasks([task_a, task_b, task_c])
+deps = {n.task_name: [d.task_name for d in n.dependencies] for n in dag.nodes}
+# {'task_a': [], 'task_b': ['task_a'], 'task_c': ['task_b']}
 ```
 {% endraw %}
 ---
