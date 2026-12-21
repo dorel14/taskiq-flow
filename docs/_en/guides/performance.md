@@ -109,56 +109,59 @@ for parallel in [5, 10, 20, 50]:
 {% endraw %}
 Find the **knee of the curve** — point where increasing parallelism yields diminishing returns.
 
-### 2.3. Global Parallelism Limit
+### 2.3. Parallelism Limit
 
-Set a global cap across all pipelines:
+There is no process-wide limit. Cap concurrency per pipeline:
 
 {% raw %}
 ```python
-from taskiq_flow.optimization.parallel import set_max_parallel_tasks
-
-set_max_parallel_tasks(100)  # Never exceed 100 concurrent tasks globally
+pipeline = DataflowPipeline.from_tasks(broker, [load, process, save])
+pipeline.with_options(max_parallel=100)
 ```
 {% endraw %}
-Useful in multi-tenant systems to prevent one pipeline from starving others.
+For a global cap, size your worker pool (`taskiq worker --workers N --max-async-tasks M`).
 
 ---
 
-## 3. Resource-Aware Scheduling
+## 3. Resource-Aware Scheduling (experimental)
 
-Taskiq-Flow can schedule tasks based on CPU/RAM requirements (requires resource-aware worker pool — advanced).
+`ExecutionEngine` can shrink a level's parallelism from current CPU/RAM usage.
+It is **experimental** (it emits `ExperimentalFeatureWarning`) and is only
+reachable by building the engine yourself; `DataflowPipeline` does not enable it.
 
-### 3.1. Annotating Tasks with Resource Needs
+### 3.1. Declaring Resource Needs
 
 {% raw %}
 ```python
-from taskiq_flow import CPUProfile, RAMProfile
-
 @broker.task
-@CPUProfile(cpu_units=2)  # Needs 2 CPU cores
-@RAMProfile(ram_mb=4096)   # Needs 4GB RAM
-def heavy_computation(data):
-    # Will only run on workers with sufficient resources
-    pass
+@pipeline_task(
+    output="features",
+    resources={"estimated_memory_mb": 4096, "estimated_cpu_cores": 2.0},
+)
+async def heavy_computation(data): ...
 ```
 {% endraw %}
-### 3.2. Resource-Aware Worker Pool
+These hints are stored in the task metadata. They are **not** passed to the
+engine automatically: give them through `resource_profiles` (below).
+
+### 3.2. Enabling It on the Engine
 
 {% raw %}
 ```python
-from taskiq_flow import ResourceAwareWorkerPool
+from taskiq_flow import ExecutionEngine
 
-pool = ResourceAwareWorkerPool(
-    workers=[
-        {"cpu_cores": 8, "ram_gb": 32, "labels": {"gpu": True}},
-        {"cpu_cores": 4, "ram_gb": 16, "labels": {"gpu": False}},
-    ]
+engine = ExecutionEngine(
+    broker=broker,
+    dag=dag,
+    resource_aware=True,
+    resource_profiles={
+        "heavy_computation": {"estimated_memory_mb": 4096, "estimated_cpu_cores": 2.0},
+    },
 )
-
-# Tasks are automatically routed to compatible workers
 ```
 {% endraw %}
-**Note**: This feature requires custom worker implementation; standard brokers ignore resource profiles.
+**Note**: this only limits how many tasks of a level are sent at once from
+this process. Routing a task to a worker with enough resources is not supported.
 
 ---
 

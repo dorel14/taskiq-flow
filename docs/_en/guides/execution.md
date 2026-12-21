@@ -178,15 +178,13 @@ When a single task fails, the pipeline either:
 ```python
 pipeline = Pipeline(broker)
 
-# Configure to continue despite errors
-pipeline.on_error("continue")  # options: "stop", "continue", "retry"
+# Keep going when a step fails (default is fail_fast=True)
+pipeline.with_options(fail_fast=False, continue_on_error=True)
 
-# Or use a retry policy (see Retry Guide)
-pipeline.with_retry(
-    max_attempts=3,
-    delay=5,
-    backoff=2
-)
+# Retries are declared on the task (see Retry Guide)
+@broker.task
+@pipeline_task(output="data", retries=3, retry_delay=5.0, retry_backoff=2.0)
+async def fetch(url: str) -> dict: ...
 ```
 
 ### 4.2. Pipeline-Level Errors
@@ -200,51 +198,35 @@ The entire pipeline may fail if:
 Handle pipeline errors with try/except:
 
 ```python
+from taskiq_flow import PipelineError
+
 try:
     result = await pipeline.kiq(data)
     output = await result.wait_result()
-except TaskiqError as exc:
+except PipelineError as exc:
     print(f"Pipeline failed: {exc}")
-    # Access partial results if any
-    if result.is_failed:
-        print(f"Failed at step: {result.failed_step}")
 ```
 
 ### 4.3. Partial Results on Failure
 
-Even if a pipeline fails, you may have partial results from completed steps:
-
-```python
-result = await pipeline.kiq(data)
-try:
-    output = await result.wait_result()
-except PipelineError:
-    # Some steps succeeded before failure
-    partial = result.partial_results  # dict of completed outputs
-    print(f"Partial: {partial}")
-```
+There is no partial-result object. To keep the outputs of the steps that
+succeeded, run with `continue_on_error=True` and read each task's result from your
+result backend. The tracking status (`PipelineStatusInfo.steps`) tells you
+which steps completed or failed, not their values.
 
 ---
 
 ## 5. Timeouts
 
-Set timeouts at the pipeline level:
+Timeouts are set per task, through the taskiq `timeout` label:
 
 ```python
-pipeline = Pipeline(broker)
-
-# Global timeout for entire pipeline (seconds)
-pipeline.with_timeout(60)
-
-# Or per-task timeout via taskiq task decorator
 @broker.task(timeout=30)
-def slow_task(): ...
+async def slow_task(): ...
 ```
 
-**Timeout behavior**:
-- Exceeding the timeout cancels the running task
-- `asyncio.TimeoutError` is raised
-- Pipeline state is set to `ERROR`
+When the timeout is exceeded the worker cancels the task and records a
+`TimeoutError`; the step then counts as failed.
 
 ---
 

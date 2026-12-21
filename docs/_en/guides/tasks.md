@@ -94,142 +94,75 @@ def tag(features: dict) -> list[str]:
 
 **Parameters**:
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `output` | `str` | Output key name (must match downstream parameter names) |
-| `outputs` | `list[str]` | Multiple outputs (for tuple-returning tasks) |
-| `inputs` | `list[str]` | Explicit input dependencies (overrides automatic) |
-| `description` | `str` | Human-readable task description |
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `output` | `str` | required | Output key name |
+| `inputs` | `list[str] \| None` | inferred | Input keys (inferred from the function parameters when omitted) |
+| `retries` | `int` | `0` | Extra attempts after the first one |
+| `retry_delay` | `float` | `1.0` | First retry delay (seconds) |
+| `retry_backoff` | `float` | `2.0` | Delay multiplier per attempt |
+| `retry_jitter` | `bool` | `True` | ±10 % random jitter on each delay |
+| `max_retry_time` | `int` | `300` | Upper bound for all retries (seconds) |
+| `resources` | `dict \| None` | `None` | Resource hints, e.g. `{"estimated_memory_mb": 500}` |
 
-**Multiple outputs**:
-```python
-@broker.task
-@pipeline_task(outputs=["features", "metadata"])
-def split_output(data: str) -> tuple[dict, dict]:
-    features = extract_features(data)
-    metadata = extract_metadata(data)
-    return features, metadata  # tuple unpacked to both outputs
-```
+For several outputs use [`@pipeline_task_multi_output`](#23-pipeline_task_multi_output--alternative).
 
 ### 2.3. `@pipeline_task_multi_output` — Alternative
 
-Same as `@pipeline_task(outputs=[...])`; provided for clarity:
+Declares several outputs; the task returns a dict keyed by output name:
 
 ```python
 from taskiq_flow import pipeline_task_multi_output
 
 @broker.task
-@pipeline_task_multi_output(outputs=["x", "y"])
-def split(value: int) -> tuple[int, int]:
-    return value // 2, value % 2
+@pipeline_task_multi_output(outputs={"x": int, "y": int})
+def split(value: int) -> dict[str, int]:
+    return {"x": value // 2, "y": value % 2}
 ```
 
 ---
 
 ## 3. Task Metadata
 
-Enhance tasks with metadata for documentation, monitoring, and auto-discovery.
+### 3.1. Name and Labels
 
-### 3.1. Standard Attributes
+Name and labels belong to taskiq's `@broker.task(task_name=None, **labels)`:
 
 ```python
-@broker.task(
-    name="process_audio_track",  # Override auto-generated name
-    labels={
-        "category": "audio_processing",
-        "priority": "high"
-    }
-)
+@broker.task(task_name="process_audio_track", category="audio_processing", priority="high")
 async def process_track(track_id: str) -> dict:
     return {"track": track_id, "status": "processed"}
 ```
 
-### 3.2. Custom Task Info
+### 3.2. Reading Pipeline Metadata
 
 ```python
-from taskiq_flow import TaskInfo
+from taskiq_flow import get_pipeline_metadata
 
-task_info = TaskInfo(
-    name="extract_spectrogram",
-    description="Extract mel-spectrogram from audio waveform",
-    parameters={
-        "sample_rate": {"type": "int", "default": 22050},
-        "n_mels": {"type": "int", "default": 128}
-    },
-    outputs=["spectrogram", "sample_rate"]
-)
-
-@broker.task
-@pipeline_task(output="spectrogram", description=task_info.description)
-def extract_spectrogram(audio: np.ndarray, sample_rate: int = 22050, n_mels: int = 128):
-    # implementation...
-    return spectrogram
+meta = get_pipeline_metadata(extract_spectrogram)
+# {"output": "spectrogram", "inputs": [...], "retries": 0, "is_pipeline_task": True, ...}
 ```
+
+Use the function docstring for human-readable descriptions.
 
 ---
 
-## 4. Resource Profiles
+## 4. Resource Hints (experimental)
 
-Control CPU and memory allocation per task for resource-aware scheduling.
-
-### 4.1. CPU Profile
+`@pipeline_task(resources=...)` stores CPU/RAM estimates in the task metadata:
 
 ```python
-from taskiq_flow import CPUProfile
-
 @broker.task
-@CPUProfile(cpu_units=2)  # Requires 2 CPU cores
-def heavy_computation(data):
-    # This task will be scheduled on workers with at least 2 cores
-    pass
-```
-
-**`cpu_units` values**:
-
-| Value | Meaning |
-|-------|---------|
-| `0.5` | Half a core (background task) |
-| `1` | One full core (default) |
-| `2` | Two cores (CPU-intensive) |
-
-### 4.2. RAM Profile
-
-```python
-from taskiq_flow import RAMProfile
-
-@broker.task
-@RAMProfile(ram_mb=2048)  # Requires 2GB RAM
-def memory_intensive(data):
-    # Will only run on workers with at least 2GB available RAM
-    pass
-```
-
-**Resource-aware scheduling** (requires compatible worker pool):
-
-```python
-from taskiq_flow import ResourceAwareWorkerPool
-
-pool = ResourceAwareWorkerPool(
-    workers=[
-        {"cpu_cores": 4, "ram_gb": 8},
-        {"cpu_cores": 2, "ram_gb": 4},
-    ]
+@pipeline_task(
+    output="features",
+    resources={"estimated_memory_mb": 2048, "estimated_cpu_cores": 2.0},
 )
-# Tasks are routed to workers with sufficient resources
+def heavy_computation(data): ...
 ```
 
-### 4.3. Combined Profiles
-
-```python
-from taskiq_flow import CPUProfile, RAMProfile
-
-@broker.task
-@CPUProfile(cpu_units=4)
-@RAMProfile(ram_mb=4096)
-def gpu_style_task(data):
-    # High-resource task
-    pass
-```
+They are only used by `ExecutionEngine(resource_aware=True, resource_profiles=...)`,
+which is experimental and does not route tasks to specific workers. See the
+[Performance Guide]({{ '/en/guides/performance/' | relative_url }}).
 
 ---
 
@@ -266,17 +199,14 @@ async def extract_features(audio_path: str) -> AudioFeatures:
 
 ### 5.3. Output Multiple Values
 
-Tasks can return any JSON-serializable type:
+Tasks can return any JSON-serializable type. To publish several named outputs,
+return a dict and declare them with `@pipeline_task_multi_output`:
 
 ```python
 @broker.task
-def split(data: str) -> tuple[str, str]:
-    return data[:10], data[10:]  # Returns two values
-
-# With @pipeline_task(outputs=["first", "second"])
-@pipeline_task(outputs=["head", "tail"])
-def split(data):
-    return data[:10], data[10:]
+@pipeline_task_multi_output(outputs={"head": str, "tail": str})
+def split(data: str) -> dict[str, str]:
+    return {"head": data[:10], "tail": data[10:]}
 # Produces two outputs: "head" and "tail"
 ```
 
@@ -287,30 +217,23 @@ def split(data):
 ### 6.1. Decorator-Level Retry
 
 ```python
-@broker.task(
-    retry_policy={
-        "max_retries": 3,
-        "delay": 5.0,
-        "backoff": 2.0  # Exponential backoff multiplier
-    }
+@broker.task
+@pipeline_task(
+    output="payload",
+    retries=3,          # extra attempts after the first one
+    retry_delay=5.0,    # first delay, seconds
+    retry_backoff=2.0,  # exponential multiplier
 )
 async def flaky_task():
-    # Will retry up to 3 times with delays: 5s, 10s, 20s
+    # Retried up to 3 times, delays about 5s, 10s, 20s (±10% jitter)
     possibly_fails()
 ```
 
 ### 6.2. Pipeline-Level Retry
 
-Apply retry to all tasks in a pipeline：
-
-```python
-pipeline = Pipeline(broker)
-pipeline.with_retry(
-    max_attempts=3,
-    delay=1.0,
-    backoff=1.5
-)
-```
+There is no pipeline-wide retry policy: declare `retries` on each task with
+`@pipeline_task(retries=..., retry_delay=..., retry_backoff=...)` (see the
+[Retry Guide]({{ '/en/guides/retry/' | relative_url }})).
 
 ### 6.3. Conditional Retry
 
@@ -344,7 +267,7 @@ Detailed retry strategies covered in [Retry Guide]({{ '/en/guides/retry/' | rela
 For dynamic pipelines, use `DataflowRegistry`:
 
 ```python
-from taskiq_flow import DataflowRegistry
+from taskiq_flow import DataflowRegistry, get_pipeline_metadata
 
 registry = DataflowRegistry()
 
@@ -358,7 +281,8 @@ registry.register_task(
 # Discover from module
 import my_tasks
 for task in my_tasks.ALL_TASKS:
-    registry.register_task_from_object(task)
+    meta = get_pipeline_metadata(task)
+    registry.register_task(task, output=meta["output"], inputs=meta["inputs"])
 ```
 
 See `examples/registry_discovery_example.py`.

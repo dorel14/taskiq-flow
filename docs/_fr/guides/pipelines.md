@@ -285,12 +285,11 @@ Voir [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }}).
 ### 3.4. Retry & Politiques d'Erreur
 
 ```python
-pipeline.with_retry(
-    max_attempts=3,
-    delay=1.0,
-    backoff=2.0
-)
-pipeline.on_error("continue")  # ou "stop"
+@broker.task
+@pipeline_task(output="data", retries=3, retry_delay=1.0, retry_backoff=2.0)
+async def fetch(url: str) -> dict: ...
+
+pipeline.with_options(fail_fast=False, continue_on_error=True)  # ou skip_failed=True
 ```
 
 Voir [Guide de Retry]({{ '/fr/guides/retry/' | relative_url }}).
@@ -298,7 +297,8 @@ Voir [Guide de Retry]({{ '/fr/guides/retry/' | relative_url }}).
 ### 3.5. Timeouts
 
 ```python
-pipeline.with_timeout(seconds=60)
+@broker.task(timeout=60)  # timeout par tâche (label taskiq)
+async def slow_task(): ...
 ```
 
 ---

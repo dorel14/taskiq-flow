@@ -34,12 +34,18 @@ def extract(données: list[str]) -> dict:
 {% endraw %}
 **Paramètres**:
 
-| Paramètre | Type | Description |
-|-----------|------|-------------|
-| `output` | `str` | Nom clé sortie unique |
-| `outputs` | `list[str]` | Clés sortie multiples (pour retours tuple) |
-| `inputs` | `list[str]` | Dépendances entrée explicites (optionnel, auto-détecté) |
-| `description` | `str` | Description lisible humain (pour documentation) |
+| Paramètre | Type | Défaut | Description |
+|-----------|------|--------|-------------|
+| `output` | `str` | requis | Nom de la sortie |
+| `inputs` | `list[str] \| None` | inféré | Entrées (inférées depuis les paramètres de la fonction si omis) |
+| `retries` | `int` | `0` | Tentatives en plus de la première |
+| `retry_delay` | `float` | `1.0` | Délai du premier retry (secondes) |
+| `retry_backoff` | `float` | `2.0` | Multiplicateur du délai à chaque tentative |
+| `retry_jitter` | `bool` | `True` | Jitter aléatoire ±10 % sur chaque délai |
+| `max_retry_time` | `int` | `300` | Durée maximale de tous les retries (secondes) |
+| `resources` | `dict \| None` | `None` | Indications de ressources, ex. `{"estimated_memory_mb": 500}` |
+
+Pour plusieurs sorties, utilisez [`@pipeline_task_multi_output`](#pipeline_task_multi_output).
 
 ### Sortie unique (plus courant)
 
@@ -55,14 +61,18 @@ def process(données_brutes: str) -> dict:
 
 {% raw %}
 ```python
+from taskiq_flow import pipeline_task_multi_output
+
 @broker.task
-@pipeline_task(outputs=["features", "metadata"])
-def split_output(audio: np.ndarray) -> tuple[dict, dict]:
-    features = extract_features(audio)
-    metadata = extract_meta(audio)
-    return features, metadata  # déballé vers les deux sorties
+@pipeline_task_multi_output(outputs={"features": dict, "metadata": dict})
+def split_output(audio: np.ndarray) -> dict:
+    return {
+        "features": extract_features(audio),
+        "metadata": extract_meta(audio),
+    }  # chaque clé devient une sortie
 ```
 {% endraw %}
+
 Les tâches en aval peuvent consommer soit sortie:
 
 {% raw %}
@@ -80,16 +90,16 @@ def describe(metadata: dict): ...  # consomme sortie 'metadata'
 
 ## @pipeline_task_multi_output
 
-Alias pour `@pipeline_task(outputs=[...])`. Apporte clarté pour tâches multi-sorties:
+Déclare plusieurs sorties. `outputs` associe chaque nom de sortie à son type ; la tâche renvoie un dict avec ces clés :
 
 {% raw %}
 ```python
 from taskiq_flow import pipeline_task_multi_output
 
 @broker.task
-@pipeline_task_multi_output(outputs=["x", "y"])
-def split(valeur: int) -> tuple[int, int]:
-    return valeur // 2, valeur % 2
+@pipeline_task_multi_output(outputs={"x": int, "y": int})
+def split(valeur: int) -> dict[str, int]:
+    return {"x": valeur // 2, "y": valeur % 2}
 ```
 {% endraw %}
 ---
@@ -202,22 +212,17 @@ Utiliser `TypedDict` ou modèles Pydantic pour meilleure autocomplétion IDE et 
 
 ## Versionnage & Métadonnées
 
-Attacher version et autres métadonnées:
+Les labels et le nom de tâche se mettent sur `@broker.task` (API taskiq : `task_name=` et labels en mots-clés) :
 
-```python
-{% endraw %}
-    nom="extract_features_v2",
-    labels={"version": "2.0.0", "expérimental": False}
-)
-@pipeline_task(
-    output="features",
-    description="Extraire caractéristiques audio (v2 avec estimation tempo améliorée)"
-)
-def extract(chemin: str) -> dict:
-    ...
 {% raw %}
+```python
+@broker.task(task_name="extract_features_v2", version="2.0.0")
+@pipeline_task(output="features")
+def extract(chemin: str) -> dict:
+    """Extraire les caractéristiques audio (v2, estimation du tempo améliorée)."""
+    ...
 ```
-
+{% endraw %}
 ---
 
 ## Pièges Courants
