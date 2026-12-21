@@ -11,7 +11,9 @@ Version: 1.0.2
 
 import asyncio
 import logging
+import random
 import time
+import warnings
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -23,7 +25,7 @@ from taskiq_flow.dataflow.dag import DAG, DAGNode
 from taskiq_flow.dataflow.registry import DataflowRegistry
 from taskiq_flow.decorators import get_pipeline_metadata
 from taskiq_flow.errors import ErrorHandlingMode, PipelineErrorAggregator
-from taskiq_flow.exceptions import AbortPipeline
+from taskiq_flow.exceptions import AbortPipeline, ExperimentalFeatureWarning
 from taskiq_flow.optimization.parallel import ResourceAwareExecutor
 
 logger = logging.getLogger(__name__)
@@ -50,6 +52,28 @@ class TaskExecution:
     error: Exception | None = None
     task_id: str | None = None
     attempts: int = 0
+
+
+#: Defaults mirror pipeline_task(): 1 s, x2 per attempt, capped at 60 s.
+DEFAULT_RETRY_DELAY = 1.0
+DEFAULT_RETRY_BACKOFF = 2.0
+MAX_RETRY_WAIT = 60.0
+
+
+def compute_retry_delay(metadata: dict[str, Any], attempt: int) -> float:
+    """
+    Wait before retry number ``attempt + 1`` (``attempt`` starts at 0).
+
+    ``retry_delay * retry_backoff ** attempt`` with +/-10 % jitter when
+    ``retry_jitter`` is true (the documented default), then capped at
+    MAX_RETRY_WAIT so a jittered wait never exceeds the cap.
+    """
+    delay = float(metadata.get("retry_delay", DEFAULT_RETRY_DELAY))
+    backoff = float(metadata.get("retry_backoff", DEFAULT_RETRY_BACKOFF))
+    wait = delay * backoff**attempt
+    if metadata.get("retry_jitter", True):
+        wait *= 1 + random.uniform(-0.1, 0.1)  # noqa: S311 - not cryptographic
+    return max(0.0, min(wait, MAX_RETRY_WAIT))
 
 
 class ExecutionEngine:
@@ -130,6 +154,17 @@ class ExecutionEngine:
         self.resource_aware = resource_aware
         self.resource_profiles = resource_profiles or {}
         self.adaptive_parallelism = adaptive_parallelism
+        if resource_aware or adaptive_parallelism:
+            warnings.warn(
+                "resource_aware / adaptive_parallelism are experimental and do "
+                "not change scheduling yet; use max_parallel to bound concurrency.",
+                ExperimentalFeatureWarning,
+                stacklevel=2,
+            )
+
+        # Clock and sleep used for retries (overridable in tests)
+        self._clock = time.monotonic
+        self._sleep = asyncio.sleep
 
         # Determine effective error mode
         if error_mode is None:
@@ -463,6 +498,8 @@ class ExecutionEngine:
         # Execute with retries
         last_error = None
         start_time = time.time()
+        retry_started = self._clock()
+        max_retry_time = metadata.get("max_retry_time", 300)
 
         for attempt in range(retries + 1):
             try:
@@ -508,8 +545,17 @@ class ExecutionEngine:
                 )
 
                 if attempt < retries:
-                    # Exponential backoff
-                    wait_time = min(2**attempt, 60)
+                    wait_time = compute_retry_delay(metadata, attempt)
+                    elapsed = self._clock() - retry_started
+                    if max_retry_time and elapsed + wait_time > max_retry_time:
+                        self._log(
+                            logging.WARNING,
+                            "Retry time budget exhausted, giving up",
+                            task_node=task_node,
+                            max_retry_time=max_retry_time,
+                            elapsed=elapsed,
+                        )
+                        break
 
                     self._log(
                         logging.INFO,
@@ -519,7 +565,7 @@ class ExecutionEngine:
                         next_attempt=attempt + 2,
                     )
 
-                    await asyncio.sleep(wait_time)
+                    await self._sleep(wait_time)
 
         # All retries exhausted
         raise last_error or Exception(f"Task {task.task_name} failed")
@@ -548,6 +594,10 @@ class ExecutionEngine:
                 "output": meta.output,
                 "inputs": meta.inputs,
                 "retries": meta.retries,
+                "retry_delay": getattr(meta, "retry_delay", DEFAULT_RETRY_DELAY),
+                "retry_backoff": getattr(meta, "retry_backoff", DEFAULT_RETRY_BACKOFF),
+                "retry_jitter": getattr(meta, "retry_jitter", True),
+                "max_retry_time": getattr(meta, "max_retry_time", 300),
             }
 
         return {}
