@@ -147,6 +147,21 @@ def dumps_scientific(obj: Any) -> str:
     return json.dumps(obj, cls=ScientificArrayEncoder)
 
 
+def dumps_scientific_lenient(obj: Any) -> str:
+    """
+    Like dumps_scientific, but store objects JSON cannot encode via ``str()``.
+
+    Used where arbitrary task results are persisted (cache, tracking): a
+    datetime or custom object must not make the write fail.
+    """
+    try:
+        return dumps_scientific(obj)
+    except PickleDisabledError:
+        raise
+    except TypeError:
+        return json.dumps(obj, default=str)
+
+
 def loads_scientific(s: str) -> Any:
     """Deserialize JSON string with scientific array support."""
     return json.loads(s, object_hook=scientific_array_hook)

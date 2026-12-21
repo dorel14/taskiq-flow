@@ -9,7 +9,6 @@ Version: 1.2.0
 """
 
 import asyncio
-import json
 import logging
 import uuid
 from collections.abc import Callable
@@ -20,7 +19,12 @@ try:
 except ImportError:
     redis_mod = None  # type: ignore
 
-from taskiq_flow.serialization import dumps_scientific, loads_scientific
+from taskiq_flow.redis_client import create_async_redis
+from taskiq_flow.serialization import (
+    dumps_scientific,
+    dumps_scientific_lenient,
+    loads_scientific,
+)
 from taskiq_flow.storage.base import BaseCacheAdapter
 
 logger = logging.getLogger(__name__)
@@ -41,13 +45,14 @@ class RedisCacheAdapter(BaseCacheAdapter):
         redis_url: str = "redis://localhost:6379",
         default_ttl: int = 3600,
         lock_timeout: int = 10,
+        redis_client: Any | None = None,
     ) -> None:
-        if redis_mod is None:
-            raise ImportError(
-                "redis package is required for RedisCacheAdapter. "
-                "Install with: pip install redis",
-            )
-        self._redis = redis_mod.from_url(redis_url)  # type: ignore[no-untyped-call]
+        self._redis = create_async_redis(
+            redis_mod,
+            redis_url,
+            "RedisCacheAdapter",
+            redis_client,
+        )
         self._default_ttl = default_ttl
         self._lock_timeout = lock_timeout
         self._lock_poll_interval = 0.1
@@ -133,12 +138,9 @@ class RedisCacheAdapter(BaseCacheAdapter):
                 value = await value
 
             ttl = ttl_seconds if ttl_seconds > 0 else self._default_ttl
-            try:
-                # Same format as set(): scientific arrays survive the round trip
-                serialized = dumps_scientific(value)
-            except TypeError:
-                # Backward compatibility: other objects were stored via str()
-                serialized = json.dumps(value, default=str)
+            # Same format as set() (scientific arrays survive the round trip);
+            # other non-JSON objects are stored via str() as before.
+            serialized = dumps_scientific_lenient(value)
             await self._redis.setex(cache_key, ttl, serialized)
             self._misses += 1
             return value

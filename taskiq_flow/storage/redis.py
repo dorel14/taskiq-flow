@@ -17,6 +17,7 @@ try:
 except ImportError:
     redis_mod = None  # type: ignore
 
+from taskiq_flow.redis_client import create_async_redis
 from taskiq_flow.serialization import dumps_scientific, loads_scientific
 from taskiq_flow.storage.base import BaseStorageAdapter, StorageEntry
 
@@ -30,15 +31,16 @@ class RedisStorageAdapter(BaseStorageAdapter):
         self,
         redis_url: str = "redis://localhost:6379",
         ttl_seconds: int = 3600,
+        redis_client: Any | None = None,
     ) -> None:
-        if redis_mod is None:
-            raise ImportError(
-                "redis package is required for RedisStorageAdapter. "
-                "Install with: pip install redis",
-            )
         if redis_url is None:
             redis_url = "redis://localhost:6379"
-        self._redis = redis_mod.from_url(redis_url)  # type: ignore[no-untyped-call]
+        self._redis = create_async_redis(
+            redis_mod,
+            redis_url,
+            "RedisStorageAdapter",
+            redis_client,
+        )
         self._default_ttl = ttl_seconds
         self._key_prefix = "tqs:"
 
