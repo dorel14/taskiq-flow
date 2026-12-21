@@ -333,8 +333,8 @@ async def start_websocket_server(host: str = "127.0.0.1", port: int = 8765) -> N
     The FastAPI websocket endpoint is mounted via taskiq_flow.api.routes.websocket.
     """
     raise RuntimeError(
-        "picows WebSocket server is removed.\
-        Use FastAPI WebSocket integration instead. "
+        "picows WebSocket server is removed. "
+        "Use FastAPI WebSocket integration instead. "
         "See taskiq_flow.integration.websocket.fastapi_ws for details.",
     )
 

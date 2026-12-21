@@ -110,7 +110,7 @@ class StepRetryEvent(PipelineEvent):
 
 
 class StepSkipEvent(PipelineEvent):
-    """Event fired when a step is skipped."""
+    """Event for a skipped step. Reserved: not emitted yet."""
 
     event_type: EventType = EventType.STEP_SKIP
     step_index: int
@@ -128,7 +128,7 @@ class PipelineErrorEvent(PipelineEvent):
 
 
 class PipelineSkipEvent(PipelineEvent):
-    """Event fired when pipeline is skipped."""
+    """Event for a skipped pipeline. Reserved: not emitted yet."""
 
     event_type: EventType = EventType.PIPELINE_SKIP
     reason: str
