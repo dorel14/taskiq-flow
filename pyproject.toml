@@ -111,7 +111,8 @@ version_variables = [
   "docs/_config.yml:version",
   "README.md:Version",
 ]
-build_command = "uv build"
+# Keep uv.lock in step with the new version inside the release commit.
+build_command = "uv lock --upgrade-package taskiq-flow && git add uv.lock && uv build"
 
 [tool.semantic_release.changelog]
 mode = "update"
