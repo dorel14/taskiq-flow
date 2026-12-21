@@ -31,7 +31,8 @@ class PipelineAuthorization:
     """Gestion des autorisations pour les pipelines."""
 
     def __init__(
-        self, pipeline_acls: dict[str, dict[str, list[str]]] | None = None
+        self,
+        pipeline_acls: dict[str, dict[str, list[str]]] | None = None,
     ) -> None:
         """
         Initialise l'autorisation.
@@ -48,7 +49,10 @@ class PipelineAuthorization:
                     self.set_acl(pipeline_id, permission, roles)
 
     def set_acl(
-        self, pipeline_id: str, permission: Permission, roles: list[str]
+        self,
+        pipeline_id: str,
+        permission: Permission,
+        roles: list[str],
     ) -> None:
         """
         Définit une ACL pour un pipeline.
@@ -89,7 +93,12 @@ class PipelineAuthorization:
             return True
 
         # Vérifier les rôles spécifiques
-        allowed_roles = acl.get(permission.value, [])
+        # ACLs set on "*" apply to every pipeline, on top of its own ACL
+        global_acl = self.acls.get("*", {})
+        allowed_roles = acl.get(permission.value, []) + global_acl.get(
+            permission.value,
+            [],
+        )
         return any(role in allowed_roles for role in user_roles)
 
     def can_read(self, pipeline_id: str, user_context: dict[str, Any]) -> bool:
@@ -135,7 +144,9 @@ class PipelineAuthorization:
         return self.can(pipeline_id, Permission.ADMIN, user_context)
 
     def get_allowed_pipelines(
-        self, user_context: dict[str, Any], permission: Permission
+        self,
+        user_context: dict[str, Any],
+        permission: Permission,
     ) -> list[str]:
         """
         Obtient la liste des pipelines auxquels un utilisateur a accès.

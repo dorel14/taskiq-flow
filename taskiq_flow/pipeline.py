@@ -11,7 +11,7 @@ Version: 1.0.2
 """
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from taskiq import AsyncBroker
 from taskiq.decor import AsyncTaskiqDecoratedTask
@@ -22,8 +22,22 @@ from taskiq_flow.dataflow.registry import DataflowRegistry
 from taskiq_flow.execution_engine import ExecutionEngine
 from taskiq_flow.map_reduce import MapReduce
 from taskiq_flow.pipeliner import Pipeline as OriginalPipeline
-from taskiq_flow.scheduling.scheduler import LabelBasedScheduler
 from taskiq_flow.visualization import DAGVisualizer
+
+if TYPE_CHECKING:  # scheduling pulls sqlalchemy/apscheduler: annotations only
+    from taskiq_flow.scheduling.scheduler import LabelBasedScheduler
+
+
+def __getattr__(name: str) -> Any:
+    """Keep ``from taskiq_flow.pipeline import LabelBasedScheduler`` working lazily."""
+    if name == "LabelBasedScheduler":
+        from taskiq_flow.scheduling.scheduler import (  # noqa: PLC0415
+            LabelBasedScheduler,
+        )
+
+        return LabelBasedScheduler
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +232,8 @@ class DataflowPipeline(OriginalPipeline[Any, Any]):
             fail_fast=self.options.fail_fast,
             continue_on_error=self.options.continue_on_error,
             skip_failed=self.options.skip_failed,
+            max_parallel=self.options.max_parallel,
+            scheduling=self.options.scheduling,
         )
 
         # Execute

@@ -12,14 +12,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
-      
+
       - name: Translate changelog to French with Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           # Extraire le changelog anglais
           CHANGELOG_EN=$(cat CHANGELOG.md)
-          
+
           # Appeler l'API Gemini
           RESPONSE=$(curl -s https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$GEMINI_API_KEY \
             -H "Content-Type: application/json" \
@@ -30,10 +30,10 @@ jobs:
                 }]
               }]
             }')
-          
+
           # Extraire le texte traduit
           TRANSLATED=$(echo "$RESPONSE" | jq -r '.candidates[0].content.parts[0].text')
-          
+
           # Sauvegarder
           echo "<!-- CHANGELOG FRANÇAIS - Traduit automatiquement par Gemini -->" > CHANGELOG.fr.md
           echo "" >> CHANGELOG.fr.md

@@ -23,6 +23,8 @@ except ImportError:
     redis_async = None  # type: ignore
     Redis = None  # type: ignore
 
+from taskiq_flow.redis_client import create_async_redis
+from taskiq_flow.serialization import dumps_scientific_lenient, loads_scientific
 from taskiq_flow.tracking.models import (
     PipelineStatus,
     PipelineStatusInfo,
@@ -63,10 +65,14 @@ class RedisPipelineStorage(PipelineStorage):
         self,
         redis_url: str = "redis://localhost:6379",
         ttl_seconds: int = 3600,
+        redis_client: Any | None = None,
     ) -> None:
-        if redis_async is None:
-            raise ImportError("redis package is required for RedisPipelineStorage")
-        self.redis = redis_async.from_url(redis_url)
+        self.redis = create_async_redis(
+            redis_async,
+            redis_url,
+            "RedisPipelineStorage",
+            redis_client,
+        )
         self.ttl_seconds = ttl_seconds
         self._index_key = "pipeline_index"  # Sorted set for pipeline listing
 
@@ -143,7 +149,9 @@ class RedisPipelineStorage(PipelineStorage):
                 mapping={
                     "status": PipelineStatus.COMPLETED.value,
                     "finished_at": finished_at,
-                    "result": json.dumps(result),
+                    # Same encoding as storage/cache: numpy arrays and
+                    # non-JSON results no longer make completion fail.
+                    "result": dumps_scientific_lenient(result),
                 },
             )
             logger.debug(f"Completed pipeline {pipeline_id}")
@@ -321,7 +329,7 @@ class RedisPipelineStorage(PipelineStorage):
         result: Any = None
         if pipeline_data.get("result"):
             try:
-                result = json.loads(pipeline_data["result"])
+                result = loads_scientific(pipeline_data["result"])
             except (json.JSONDecodeError, ValueError):
                 logger.warning(f"Failed to parse result for pipeline {pipeline_id}")
                 result = pipeline_data["result"]  # Keep as string

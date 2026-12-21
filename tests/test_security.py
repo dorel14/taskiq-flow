@@ -36,7 +36,7 @@ class TestAuthProvider:
                 "role": "admin",
                 "pipeline_whitelist": ["*"],
                 "permissions": ["read", "execute", "admin"],
-            }
+            },
         }
         provider = APIKeyAuthProvider(keys)
 

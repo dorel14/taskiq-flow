@@ -39,5 +39,5 @@ def get_websocket_server(*args: object, **kwargs: object) -> None:
     raise RuntimeError(
         "picows is no longer supported. Use FastAPI WebSocket integration instead. "
         "See taskiq_flow.integration.websocket.fastapi_ws and "
-        "taskiq_flow.hooks.bridge for the new FastAPI-only approach."
+        "taskiq_flow.hooks.bridge for the new FastAPI-only approach.",
     )

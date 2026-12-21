@@ -57,7 +57,6 @@ jobs:
     strategy:
       matrix:
         py_version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
-        pydantic_ver: [ "<2", ">=2.5,<3" ]
         os: [ ubuntu-latest, windows-latest, macos-latest ]
     runs-on: "${{ matrix.os }}"
     permissions:
@@ -77,7 +76,38 @@ jobs:
           python-version: ${{ matrix.py_version }}
       - name: Install deps
         run: uv sync --frozen --all-extras
-      - name: Setup pydantic version
-        run: uv pip install "pydantic ${{ matrix.pydantic_ver }}"
       - name: Run pytest check
         run: uv run pytest -vv -n auto .
+  pytest-redis:
+    # Redis-backed tests are skipped in the matrix above (no Redis server);
+    # service containers only run on Linux runners, hence a dedicated job.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: setup-uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          version: "latest"
+          python-version: "3.12"
+      - name: Install deps
+        run: uv sync --frozen --all-extras
+      - name: Run Redis-backed tests
+        run: >-
+          uv run pytest -vv -n auto
+          tests/test_cache_redis.py tests/test_storage_redis.py
+          tests/test_tracking/test_redis_storage.py

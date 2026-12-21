@@ -8,15 +8,18 @@ redis = pytest.importorskip("redis")
 
 
 @pytest.fixture
-async def redis_storage() -> RedisPipelineStorage:
+async def redis_storage(redis_test_url: str) -> RedisPipelineStorage:
     """Create Redis storage instance."""
     pytest.importorskip("redis")
-    storage = RedisPipelineStorage("redis://localhost:6379", ttl_seconds=3600)
+    storage = RedisPipelineStorage(redis_test_url, ttl_seconds=3600)
     try:
         # Test connection
         await storage.redis.ping()  # type: ignore[misc]
     except Exception as e:
         pytest.skip(f"Redis not available for testing: {e}")
+    # Start from an empty database (isolated per xdist worker): leftovers
+    # from previous runs would otherwise be counted by cleanup_old().
+    await storage.redis.flushdb()  # type: ignore[misc]
     return storage
 
 
@@ -76,6 +79,6 @@ async def test_redis_cleanup(redis_storage: RedisPipelineStorage) -> None:
     await redis_storage.create_pipeline("cleanup_test", 1)
     await redis_storage.complete_pipeline("cleanup_test", "done")
 
-    # Cleanup is a no-op in Redis implementation (TTL handled automatically)
+    # The pipeline was just indexed, so it is newer than the cutoff
     cleaned = await redis_storage.cleanup_old(ttl_seconds=1)
     assert cleaned == 0

@@ -151,13 +151,15 @@ if SQLALCHEMY_AVAILABLE:
             if async_mode:
                 self._async_engine = create_async_engine(db_url, echo=False)
                 self._async_session_factory = async_sessionmaker(
-                    self._async_engine, expire_on_commit=False
+                    self._async_engine,
+                    expire_on_commit=False,
                 )
             else:
                 sync_engine = create_engine(db_url, echo=False)
                 self._sync_engine = sync_engine
                 self._sync_session_factory = sessionmaker(
-                    bind=sync_engine, expire_on_commit=False
+                    bind=sync_engine,
+                    expire_on_commit=False,
                 )
 
             if async_mode:
@@ -168,7 +170,8 @@ if SQLALCHEMY_AVAILABLE:
         async def _create_tables_async(self, db_url: str) -> None:
             """Create tables for async engine."""
             sync_url = db_url.replace("asyncpg", "psycopg2").replace(
-                "aiosqlite", "sqlite"
+                "aiosqlite",
+                "sqlite",
             )
             sync_engine = create_engine(sync_url, echo=False)
             Base.metadata.create_all(sync_engine)
@@ -179,7 +182,7 @@ if SQLALCHEMY_AVAILABLE:
             if self.is_async:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
-                        select(SchedulerJobModel).where(SchedulerJobModel.id == key)
+                        select(SchedulerJobModel).where(SchedulerJobModel.id == key),
                     )
                     row = result.scalar_one_or_none()
                     if row is None:
@@ -230,7 +233,7 @@ if SQLALCHEMY_AVAILABLE:
             if self.is_async:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
-                        select(SchedulerJobModel).where(SchedulerJobModel.id == key)
+                        select(SchedulerJobModel).where(SchedulerJobModel.id == key),
                     )
                     row = result.scalar_one_or_none()
                     if row is None:
@@ -252,7 +255,7 @@ if SQLALCHEMY_AVAILABLE:
             if self.is_async:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
-                        select(SchedulerJobModel.id).where(SchedulerJobModel.id == key)
+                        select(SchedulerJobModel.id).where(SchedulerJobModel.id == key),
                     )
                     return result.scalar() is not None
             else:
@@ -267,7 +270,7 @@ if SQLALCHEMY_AVAILABLE:
             if self.is_async:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
-                        select(SchedulerJobModel.id).where(SchedulerJobModel.enabled)
+                        select(SchedulerJobModel.id).where(SchedulerJobModel.enabled),
                     )
                     return [row[0] for row in result.all()]
             else:
@@ -287,8 +290,8 @@ if SQLALCHEMY_AVAILABLE:
                     result = await session.execute(
                         delete(SchedulerJobModel).where(
                             (SchedulerJobModel.created_at)
-                            < datetime.fromtimestamp(cutoff, tz=timezone.utc)
-                        )
+                            < datetime.fromtimestamp(cutoff, tz=timezone.utc),
+                        ),
                     )
                     await session.commit()
                     return cast(CursorResult[Any], result).rowcount
@@ -407,7 +410,8 @@ if SQLALCHEMY_AVAILABLE:
         async def _create_tables_async(self, db_url: str) -> None:
             """Create tables for async engine."""
             sync_url = db_url.replace("asyncpg", "psycopg2").replace(
-                "aiosqlite", "sqlite"
+                "aiosqlite",
+                "sqlite",
             )
             sync_engine = create_engine(sync_url, echo=False)
             Base.metadata.create_all(sync_engine)
@@ -637,9 +641,11 @@ else:
         """Placeholder when SQLAlchemy is not available."""
 
         def __init__(
-            self, db_url: str = "sqlite:///jobs.db", async_mode: bool = True
+            self,
+            db_url: str = "sqlite:///jobs.db",
+            async_mode: bool = True,
         ) -> None:
             raise ImportError(
                 "SQLAlchemy is required for JobPersistenceManager. "
-                "Install with: pip install taskiq-flow[scheduler]"
+                "Install with: pip install taskiq-flow[scheduler]",
             )

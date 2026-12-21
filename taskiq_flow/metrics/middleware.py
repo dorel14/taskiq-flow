@@ -121,7 +121,10 @@ class MetricsMiddleware:
             self.collector.task_retried(task_name, exception_type)
 
     def record_websocket_message(
-        self, pipeline_id: str, direction: str, msg_type: str
+        self,
+        pipeline_id: str,
+        direction: str,
+        msg_type: str,
     ) -> None:
         """Record a WebSocket message metric (called by WebSocket manager)."""
         self.collector.websocket_message(pipeline_id, direction, msg_type)

@@ -151,3 +151,80 @@ async def test_dispatch_wrong_event_type(hook_manager: HookManager) -> None:
 
     # Should not call callback for different event type
     callback_mock.assert_not_called()
+
+
+# --- B8 regressions: filters belong to their own callback ---------------------
+
+
+@pytest.mark.asyncio
+async def test_filter_only_applies_to_its_own_callback(
+    hook_manager: HookManager,
+) -> None:
+    """A filter registered with one callback must not hide the event from others."""
+    received: list[str] = []
+
+    def filtered(event: object) -> None:
+        received.append("filtered")
+
+    def unfiltered(event: object) -> None:
+        received.append("unfiltered")
+
+    hook_manager.register(
+        "PipelineStartEvent",
+        filtered,
+        filter_fn=lambda e: e.pipeline_id == "other",
+    )
+    hook_manager.register("PipelineStartEvent", unfiltered)
+
+    await hook_manager.dispatch(PipelineStartEvent(pipeline_id="test_pipe"))
+    assert received == ["unfiltered"]
+
+    received.clear()
+    await hook_manager.dispatch(PipelineStartEvent(pipeline_id="other"))
+    assert sorted(received) == ["filtered", "unfiltered"]
+
+
+@pytest.mark.asyncio
+async def test_filter_does_not_block_transports(hook_manager: HookManager) -> None:
+    """Transports still receive events that a callback filter rejects."""
+    transport = AsyncMock()
+    transport.transport_type = "mock"
+    hook_manager.add_transport(transport)
+
+    def callback(event: object) -> None:
+        pass
+
+    hook_manager.register(
+        "PipelineStartEvent",
+        callback,
+        filter_fn=lambda e: False,
+    )
+    event = PipelineStartEvent(pipeline_id="test_pipe")
+    await hook_manager.dispatch(event)
+
+    transport.broadcast.assert_awaited_once_with(event)
+
+
+def test_unregister_releases_strong_reference_and_filters(
+    hook_manager: HookManager,
+) -> None:
+    """Unregister drops the strong reference and filters (no leak)."""
+
+    def callback(event: object) -> None:
+        pass
+
+    hook_manager.register("PipelineStartEvent", callback, filter_fn=lambda e: True)
+    hook_manager.unregister("PipelineStartEvent", callback)
+
+    assert hook_manager._strong_refs["PipelineStartEvent"] == []
+    assert hook_manager._event_filters["PipelineStartEvent"] == []
+    assert hook_manager.get_callback_count("PipelineStartEvent") == 0
+
+
+def test_old_hook_transport_name_still_works_with_deprecation() -> None:
+    """hooks.manager.TransportMiddleware is a deprecated alias of HookTransport."""
+    from taskiq_flow.hooks import manager  # noqa: PLC0415
+
+    with pytest.warns(DeprecationWarning, match="HookTransport"):
+        alias = manager.TransportMiddleware
+    assert alias is manager.HookTransport

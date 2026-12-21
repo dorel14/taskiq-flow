@@ -98,7 +98,7 @@ class DAGVisualizer:
                         "level": node.level,
                     },
                     "position": {"x": 0, "y": 0},
-                }
+                },
             )
 
         for from_node, to_node in dag.edges:
@@ -108,8 +108,8 @@ class DAGVisualizer:
                         "id": f"{from_node.task.task_name}->{to_node.task.task_name}",
                         "source": from_node.task.task_name,
                         "target": to_node.task.task_name,
-                    }
-                }
+                    },
+                },
             )
 
         return elements
@@ -184,7 +184,8 @@ class DAGVisualizer:
             level = 0
             for pred in graph.predecessors(node):
                 pred_level = next(
-                    (lvl for lvl, nodes in levels.items() if pred in nodes), 0
+                    (lvl for lvl, nodes in levels.items() if pred in nodes),
+                    0,
                 )
                 level = max(level, pred_level + 1)
 

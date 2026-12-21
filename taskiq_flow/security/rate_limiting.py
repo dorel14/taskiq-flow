@@ -23,6 +23,7 @@ Auteur: SoniqueBay Team
 Version: 1.2.0
 """
 
+from limits import parse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
@@ -61,6 +62,17 @@ class RateLimiter:
 
         """
         return self.default_limits.get(endpoint, "100/minute")
+
+    def hit(self, endpoint: str, key: str) -> bool:
+        """
+        Count one request of ``key`` on ``endpoint``.
+
+        Returns:
+            False when the endpoint limit is exceeded for this key.
+
+        """
+        limit = parse(self.get_limit(endpoint))
+        return bool(self.limiter.limiter.hit(limit, endpoint, key))
 
     def get_limiter(self) -> Limiter:
         """

@@ -13,6 +13,7 @@ Version: 1.0.2
 from __future__ import annotations
 
 import uuid
+import warnings
 from collections.abc import Coroutine
 from types import CoroutineType
 from typing import Any, ClassVar, Generic, Literal, ParamSpec, TypeVar, overload
@@ -66,12 +67,17 @@ class PipelineOptions:
         fail_fast: bool = True,
         continue_on_error: bool = False,
         skip_failed: bool = False,
+        max_parallel: int | None = None,
+        scheduling: str = "waves",
     ) -> None:
         self.default_retries = retries
         self.default_timeout = timeout
         self.fail_fast = fail_fast
         self.continue_on_error = continue_on_error
         self.skip_failed = skip_failed
+        # Used by DataflowPipeline's ExecutionEngine
+        self.max_parallel = max_parallel
+        self.scheduling = scheduling
 
     def update(
         self,
@@ -80,6 +86,8 @@ class PipelineOptions:
         fail_fast: bool | None = None,
         continue_on_error: bool | None = None,
         skip_failed: bool | None = None,
+        max_parallel: int | None = None,
+        scheduling: str | None = None,
     ) -> None:
         """Update options."""
         if retries is not None:
@@ -92,6 +100,10 @@ class PipelineOptions:
             self.continue_on_error = continue_on_error
         if skip_failed is not None:
             self.skip_failed = skip_failed
+        if max_parallel is not None:
+            self.max_parallel = max_parallel
+        if scheduling is not None:
+            self.scheduling = scheduling
 
 
 class Pipeline(Generic[_FuncParams, _ReturnType]):
@@ -246,9 +258,38 @@ class Pipeline(Generic[_FuncParams, _ReturnType]):
         timeout: int | None = None,
         fail_fast: bool | None = None,
         continue_on_error: bool | None = None,
+        skip_failed: bool | None = None,
+        max_parallel: int | None = None,
+        scheduling: str | None = None,
     ) -> Pipeline[_FuncParams, _ReturnType]:
-        """Set pipeline execution options."""
-        self.options.update(retries, timeout, fail_fast, continue_on_error)
+        """
+        Set pipeline execution options.
+
+        ``max_parallel`` and ``scheduling`` ("waves" or "eager") apply to
+        DataflowPipeline execution (see ExecutionEngine).
+
+        ``retries`` and ``timeout`` are stored but not enforced by any engine:
+        passing them emits a DeprecationWarning. Use
+        ``@pipeline_task(retries=..., max_retry_time=...)`` instead.
+        """
+        for name, value in (("retries", retries), ("timeout", timeout)):
+            if value is not None:
+                warnings.warn(
+                    f"with_options({name}=...) has no effect and is deprecated; "
+                    "use @pipeline_task(retries=..., retry_delay=..., "
+                    "max_retry_time=...) instead.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+        self.options.update(
+            retries,
+            timeout,
+            fail_fast,
+            continue_on_error,
+            skip_failed,
+            max_parallel,
+            scheduling,
+        )
         return self
 
     def call_next(

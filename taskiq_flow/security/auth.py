@@ -70,7 +70,10 @@ class APIKeyAuthProvider(AuthProvider):
             raise HTTPException(status_code=401, detail="Missing API key")
         if api_key not in self.keys:
             raise HTTPException(status_code=403, detail="Invalid API key")
-        return {"key": api_key, **self.keys[api_key], "type": "api_key"}
+        meta = self.keys[api_key]
+        # PipelineAuthorization reads a "roles" list; API keys declare "role".
+        roles = meta.get("roles") or ([meta["role"]] if "role" in meta else [])
+        return {"key": api_key, **meta, "roles": roles, "type": "api_key"}
 
 
 class JWTAuthProvider(AuthProvider):
@@ -204,7 +207,7 @@ def create_auth_provider(config: Any) -> AuthProvider:
         api_keys = getattr(config, "api_keys", None) or {}
         if not api_keys:
             logger.warning(
-                "No API keys configured; API-key auth will reject all requests"
+                "No API keys configured; API-key auth will reject all requests",
             )
         return APIKeyAuthProvider(api_keys)
     if provider_type == "jwt":

@@ -64,7 +64,9 @@ class TestStorageMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_with_storage(
-        self, storage_middleware: StorageMiddleware, storage: MagicMock
+        self,
+        storage_middleware: StorageMiddleware,
+        storage: MagicMock,
     ) -> None:
         """Test post_save persists result to storage."""
         message = MagicMock(spec=TaskiqMessage)
@@ -86,7 +88,9 @@ class TestStorageMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_without_pipeline_id(
-        self, storage_middleware: StorageMiddleware, storage: MagicMock
+        self,
+        storage_middleware: StorageMiddleware,
+        storage: MagicMock,
     ) -> None:
         """Test post_save without pipeline_id in labels."""
         message = MagicMock(spec=TaskiqMessage)
@@ -107,7 +111,9 @@ class TestStorageMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_disabled(
-        self, disabled_middleware: StorageMiddleware, storage: MagicMock
+        self,
+        disabled_middleware: StorageMiddleware,
+        storage: MagicMock,
     ) -> None:
         """Test post_save does nothing when disabled."""
         message = MagicMock(spec=TaskiqMessage)
@@ -139,7 +145,9 @@ class TestStorageMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_error_persistence(
-        self, storage_middleware: StorageMiddleware, storage: MagicMock
+        self,
+        storage_middleware: StorageMiddleware,
+        storage: MagicMock,
     ) -> None:
         """Test post_save with error result."""
         message = MagicMock(spec=TaskiqMessage)
@@ -160,7 +168,9 @@ class TestStorageMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_with_ttl(
-        self, storage_middleware: StorageMiddleware, storage: MagicMock
+        self,
+        storage_middleware: StorageMiddleware,
+        storage: MagicMock,
     ) -> None:
         """Test post_save with custom TTL from message labels."""
         message = MagicMock(spec=TaskiqMessage)
@@ -185,7 +195,8 @@ class TestStorageMiddlewarePreExecute:
 
     @pytest.mark.asyncio
     async def test_pre_execute_returns_none(
-        self, storage_middleware: StorageMiddleware
+        self,
+        storage_middleware: StorageMiddleware,
     ) -> None:
         """Test pre_execute always returns None."""
         message = MagicMock(spec=TaskiqMessage)
@@ -241,7 +252,9 @@ class TestCacheMiddlewarePreExecute:
 
     @pytest.mark.asyncio
     async def test_pre_execute_with_cached_value(
-        self, cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test pre_execute restores cached result."""
         message = MagicMock(spec=TaskiqMessage)
@@ -264,7 +277,9 @@ class TestCacheMiddlewarePreExecute:
 
     @pytest.mark.asyncio
     async def test_pre_execute_with_miss(
-        self, cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test pre_execute with cache miss."""
         message = MagicMock(spec=TaskiqMessage)
@@ -280,7 +295,9 @@ class TestCacheMiddlewarePreExecute:
 
     @pytest.mark.asyncio
     async def test_pre_execute_disabled(
-        self, disabled_cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        disabled_cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test pre_execute does nothing when disabled."""
         message = MagicMock(spec=TaskiqMessage)
@@ -305,7 +322,9 @@ class TestCacheMiddlewarePreExecute:
 
     @pytest.mark.asyncio
     async def test_pre_execute_error_handling(
-        self, cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test pre_execute handles errors gracefully."""
         message = MagicMock(spec=TaskiqMessage)
@@ -325,7 +344,9 @@ class TestCacheMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_success(
-        self, cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test post_save caches successful results."""
         message = MagicMock(spec=TaskiqMessage)
@@ -350,7 +371,9 @@ class TestCacheMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_error_not_cached(
-        self, cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test post_save does not cache errors by default."""
         message = MagicMock(spec=TaskiqMessage)
@@ -369,7 +392,9 @@ class TestCacheMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_error_with_flag(
-        self, cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test post_save caches errors when flag is set."""
         message = MagicMock(spec=TaskiqMessage)
@@ -391,7 +416,9 @@ class TestCacheMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_with_ttl(
-        self, cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test post_save with custom TTL."""
         message = MagicMock(spec=TaskiqMessage)
@@ -412,7 +439,9 @@ class TestCacheMiddlewarePostSave:
 
     @pytest.mark.asyncio
     async def test_post_save_disabled(
-        self, disabled_cache_middleware: CacheMiddleware, cache: MagicMock
+        self,
+        disabled_cache_middleware: CacheMiddleware,
+        cache: MagicMock,
     ) -> None:
         """Test post_save does nothing when disabled."""
         message = MagicMock(spec=TaskiqMessage)
@@ -432,7 +461,8 @@ class TestCacheMiddlewareHelpers:
 
     @pytest.mark.asyncio
     async def test_get_ttl_from_message(
-        self, cache_middleware: CacheMiddleware
+        self,
+        cache_middleware: CacheMiddleware,
     ) -> None:
         """Test TTL extraction from message labels."""
         message = MagicMock()

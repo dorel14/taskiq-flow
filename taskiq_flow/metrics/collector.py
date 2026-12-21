@@ -54,7 +54,8 @@ class MetricsCollector:
 
         """
         PIPELINE_EXECUTIONS_TOTAL.labels(
-            pipeline_id=pipeline_id, status="started"
+            pipeline_id=pipeline_id,
+            status="started",
         ).inc()
         ACTIVE_PIPELINES.labels(pipeline_id=pipeline_id).inc()
         self._pipeline_starts[pipeline_id] = time.time()
@@ -88,10 +89,12 @@ class MetricsCollector:
 
         """
         TASK_EXECUTIONS_TOTAL.labels(
-            task_name=task_name, status=status, queue="default"
+            task_name=task_name,
+            status=status,
+            queue="default",
         ).inc()
         TASK_DURATION_SECONDS.labels(task_name=task_name, task_type="mixed").observe(
-            duration
+            duration,
         )
 
     def task_retried(self, task_name: str, exception_type: str) -> None:
@@ -104,7 +107,8 @@ class MetricsCollector:
 
         """
         TASK_RETRY_ATTEMPTS.labels(
-            task_name=task_name, exception_type=exception_type
+            task_name=task_name,
+            exception_type=exception_type,
         ).inc()
 
     def step_started(self, pipeline_id: str, task_name: str) -> None:
@@ -119,7 +123,10 @@ class MetricsCollector:
         self.websocket_message(pipeline_id, "in", "step_start")
 
     def websocket_message(
-        self, pipeline_id: str, direction: str, msg_type: str
+        self,
+        pipeline_id: str,
+        direction: str,
+        msg_type: str,
     ) -> None:
         """
         Enregistre un message WebSocket.
@@ -131,7 +138,9 @@ class MetricsCollector:
 
         """
         WEBSOCKET_MESSAGES_TOTAL.labels(
-            pipeline_id=pipeline_id, direction=direction, type=msg_type
+            pipeline_id=pipeline_id,
+            direction=direction,
+            type=msg_type,
         ).inc()
 
     def export_metrics(self) -> bytes:

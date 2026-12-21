@@ -21,7 +21,6 @@ from taskiq_flow.config import TaskiqFlowConfig
 from taskiq_flow.storage.base import BaseCacheAdapter, BaseStorageAdapter
 from taskiq_flow.storage.memory import InMemoryStorageAdapter
 from taskiq_flow.storage.redis import RedisStorageAdapter
-from taskiq_flow.storage.sqlite import SQLiteStorageAdapter
 
 
 class StorageAdapterFactory:
@@ -66,6 +65,12 @@ class StorageAdapterFactory:
             if url is None:
                 url = "redis://localhost:6379"
             return RedisStorageAdapter(redis_url=url, ttl_seconds=ttl)
+
+        if storage_type in {"sqlite", "sqlalchemy"}:
+            # Imported lazily: SQLAlchemy is a slow import most users never need.
+            from taskiq_flow.storage.sqlite import (  # noqa: PLC0415
+                SQLiteStorageAdapter,
+            )
 
         if storage_type == "sqlite":
             sqlite_url = (
@@ -135,7 +140,7 @@ class StorageAdapterFactory:
         if cache_type == "auto" and _has_redis_available():
             # In auto mode, we only use redis if we have a url (from config or broker)
             redis_url_auto: str | None = redis_url or _extract_redis_url_from_broker(
-                None
+                None,
             )
             if redis_url_auto is not None:
                 return RedisCacheAdapter(

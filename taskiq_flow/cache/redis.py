@@ -9,7 +9,6 @@ Version: 1.2.0
 """
 
 import asyncio
-import json
 import logging
 import uuid
 from collections.abc import Callable
@@ -20,7 +19,12 @@ try:
 except ImportError:
     redis_mod = None  # type: ignore
 
-from taskiq_flow.serialization import dumps_scientific, loads_scientific
+from taskiq_flow.redis_client import create_async_redis
+from taskiq_flow.serialization import (
+    dumps_scientific,
+    dumps_scientific_lenient,
+    loads_scientific,
+)
 from taskiq_flow.storage.base import BaseCacheAdapter
 
 logger = logging.getLogger(__name__)
@@ -41,15 +45,17 @@ class RedisCacheAdapter(BaseCacheAdapter):
         redis_url: str = "redis://localhost:6379",
         default_ttl: int = 3600,
         lock_timeout: int = 10,
+        redis_client: Any | None = None,
     ) -> None:
-        if redis_mod is None:
-            raise ImportError(
-                "redis package is required for RedisCacheAdapter. "
-                "Install with: pip install redis",
-            )
-        self._redis = redis_mod.from_url(redis_url)  # type: ignore[no-untyped-call]
+        self._redis = create_async_redis(
+            redis_mod,
+            redis_url,
+            "RedisCacheAdapter",
+            redis_client,
+        )
         self._default_ttl = default_ttl
         self._lock_timeout = lock_timeout
+        self._lock_poll_interval = 0.1
         self._key_prefix = "tqs:cache:"
         self._lock_prefix = "tqs:cache:lock:"
         self._hits = 0
@@ -92,40 +98,49 @@ class RedisCacheAdapter(BaseCacheAdapter):
         lock_acquired = False
 
         try:
-            # Try to acquire lock with NX (only if not exists)
-            lock_acquired = bool(
-                await self._redis.set(
-                    lock_key,
-                    lock_value,
-                    nx=True,
-                    ex=self._lock_timeout,
+            # Wait for the value or the lock for up to lock_timeout seconds:
+            # the lock holder may legitimately take that long to create it.
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + self._lock_timeout
+            while True:
+                # Try to acquire lock with NX (only if not exists)
+                lock_acquired = bool(
+                    await self._redis.set(
+                        lock_key,
+                        lock_value,
+                        nx=True,
+                        ex=self._lock_timeout,
+                    ),
                 )
-            )
+                if lock_acquired:
+                    break
 
-            if not lock_acquired:
                 # Another process is creating the value, wait and retry
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(self._lock_poll_interval)
                 data = await self._redis.get(cache_key)
                 if data is not None:
                     self._hits += 1
-                    return json.loads(data)
-                # If still not available, wait a bit more
-                await asyncio.sleep(0.5)
-                data = await self._redis.get(cache_key)
-                if data is not None:
-                    self._hits += 1
-                    return json.loads(data)
-                raise TimeoutError(
-                    f"Timeout waiting for cache lock for key: {key}",
-                )
+                    return loads_scientific(data)
+                if loop.time() >= deadline:
+                    raise TimeoutError(
+                        f"Timeout waiting for cache lock for key: {key}",
+                    )
 
-            # We hold the lock - create the value
+            # We hold the lock - another process may have just written the value
+            data = await self._redis.get(cache_key)
+            if data is not None:
+                self._hits += 1
+                return loads_scientific(data)
+
+            # Create the value
             value = creator()
             if isinstance(value, object) and hasattr(value, "__await__"):
                 value = await value
 
             ttl = ttl_seconds if ttl_seconds > 0 else self._default_ttl
-            serialized = json.dumps(value, default=str)
+            # Same format as set() (scientific arrays survive the round trip);
+            # other non-JSON objects are stored via str() as before.
+            serialized = dumps_scientific_lenient(value)
             await self._redis.setex(cache_key, ttl, serialized)
             self._misses += 1
             return value

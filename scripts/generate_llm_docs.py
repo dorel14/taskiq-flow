@@ -58,7 +58,7 @@ def generate() -> None:
             full_md.append(f"\n\n## DOCUMENT: {title}\n")
             full_md.append(clean_content)
 
-    # --- PARTIE 2 : EXEMPLES PYTHON ---
+    # --- PARTIE 2 : EXAMPLES PYTHON ---
     index_md.append("\n## Code Examples & Recipes\n")
     full_md.append("\n\n# Code Examples\n")
 
@@ -69,7 +69,7 @@ def generate() -> None:
                 full_md.append(f"\n### Example: {py_file.name}\n")
                 full_md.append(f"```python\n{code}\n```")
                 index_md.append(
-                    f"- [Example: {py_file.name}](https://github.com/dorel14/taskiq-flow/blob/master/examples/{py_file.name})"
+                    f"- [Example: {py_file.name}](https://github.com/dorel14/taskiq-flow/blob/master/examples/{py_file.name})",
                 )
 
     # --- ÉCRITURE ---

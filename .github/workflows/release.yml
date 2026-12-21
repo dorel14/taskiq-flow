@@ -11,7 +11,7 @@ jobs:
     permissions:
       contents: write
       id-token: write # Requis pour la publication PyPI via Trusted Publishers
-    
+
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,12 +46,12 @@ jobs:
         run: |
           VERSION="${{ steps.next_ver.outputs.version }}"
           DATE=$(date +%Y-%m-%d)
-          
+
           # 1. Mise à jour du README et des Markdown (Gère *Version: {VERSION}* ou *Version: 0.4.0*)
           # Le -E permet d'utiliser (|) pour chercher l'un ou l'autre
           find docs/ -name "*.md" -exec sed -i -E \
             "s/\*+Version: [^*]+\*+/\*Version: $VERSION\*/g" {} \;
-          
+
           sed -i -E "s/\*+Version: [^*]+\*+/\*Version: $VERSION\*/g" README.md
 
           # 2. Mise à jour de docs/_config.yml (Cherche la clé 'version:' ou 'Version:')
@@ -62,13 +62,13 @@ jobs:
           # 3. Mise à jour de l'installation pip (Gère taskiq-flow=={VERSION} ou taskiq-flow==0.4.0)
           find docs/ -name "*.md" -exec sed -i -E \
             "s/taskiq-flow==(\{[Vv]ersion\}|[0-9.]+)/taskiq-flow==$VERSION/g" {} \;
-          
+
           sed -i -E "s/taskiq-flow==(\{[Vv]ersion\}|[0-9.]+)/taskiq-flow==$VERSION/g" README.md
 
           # Configurer git et commiter les changements
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          
+
           # On lance la version VCS (crée le tag et le commit de version incluant les modifs de docs)
           python -m semantic_release version --vcs-release
 

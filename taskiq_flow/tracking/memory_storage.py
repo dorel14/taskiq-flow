@@ -9,6 +9,7 @@ Version: 1.0.2
 """
 
 import asyncio
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -24,13 +25,22 @@ from taskiq_flow.tracking.storage import PipelineStorage
 class InMemoryPipelineStorage(PipelineStorage):
     """In-memory pipeline storage for development/testing."""
 
-    def __init__(self) -> None:
+    # Finished pipelines older than ttl_seconds are dropped on create_pipeline,
+    # at most once per interval, so a long-running worker does not grow forever.
+    CLEANUP_INTERVAL = 60.0
+
+    def __init__(self, ttl_seconds: int = 3600) -> None:
+        self.ttl_seconds = ttl_seconds
+        self._last_cleanup = time.monotonic()
         self._pipelines: dict[str, PipelineStatusInfo] = {}
         self._lock = asyncio.Lock()
         self._cleanup_task: asyncio.Task[None] | None = None
 
     async def create_pipeline(self, pipeline_id: str, total_steps: int) -> None:
         """Create a new pipeline with initial status."""
+        if time.monotonic() - self._last_cleanup >= self.CLEANUP_INTERVAL:
+            self._last_cleanup = time.monotonic()
+            await self.cleanup_old(self.ttl_seconds)
         async with self._lock:
             self._pipelines[pipeline_id] = PipelineStatusInfo(
                 pipeline_id=pipeline_id,
