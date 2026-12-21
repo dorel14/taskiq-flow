@@ -9,6 +9,7 @@ Version: 1.0.2
 
 import logging
 import time
+import warnings
 from enum import Enum
 from typing import Any
 
@@ -26,7 +27,7 @@ class ErrorHandlingMode(Enum):
     DEAD_LETTER = "dead_letter"
 
 
-class PipelineError:
+class PipelineErrorRecord:
     """Represents an error that occurred during task execution."""
 
     def __init__(
@@ -42,14 +43,14 @@ class PipelineError:
         self.context = context
 
     def __repr__(self) -> str:
-        return f"PipelineError(task={self.task_name}, error={self.error})"
+        return f"PipelineErrorRecord(task={self.task_name}, error={self.error})"
 
 
 class PipelineErrorAggregator:
     """Aggregate errors during pipeline execution."""
 
     def __init__(self) -> None:
-        self.errors: list[PipelineError] = []
+        self.errors: list[PipelineErrorRecord] = []
         self.failed_tasks: set[str] = set()
         self.skipped_tasks: set[str] = set()
 
@@ -61,7 +62,7 @@ class PipelineErrorAggregator:
     ) -> None:
         """Add an error to the aggregator."""
         self.errors.append(
-            PipelineError(
+            PipelineErrorRecord(
                 task_name=task.task_name,
                 error=error,
                 timestamp=time.time(),
@@ -96,3 +97,20 @@ class PipelineErrorAggregator:
         """Determine which branches are affected by failures."""
         # Simplified - returns failed task names
         return [self.failed_tasks]
+
+
+_DEPRECATED_ALIASES = {"PipelineError": ("PipelineErrorRecord", PipelineErrorRecord)}
+
+
+def __getattr__(name: str) -> Any:
+    # Backward-compatible alias: the old name clashed with the
+    # PipelineError exception in taskiq_flow.exceptions.
+    if name in _DEPRECATED_ALIASES:
+        new_name, value = _DEPRECATED_ALIASES[name]
+        warnings.warn(
+            f"{__name__}.{name} is deprecated, use {new_name} instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

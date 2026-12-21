@@ -12,10 +12,13 @@ Enable it only for trusted backends, with ``TASKIQ_FLOW_ALLOW_PICKLE=1`` or
 """
 
 import base64
+import importlib
+import importlib.util
 import json
 import logging
 import os
 import pickle
+import sys
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -58,27 +61,13 @@ def _require_pickle(kind: str) -> None:
         )
 
 
-# Optional imports
-try:
-    import numpy as np
-
-    HAS_NUMPY = True
-except ImportError:
-    HAS_NUMPY = False
-
-try:
-    import xarray as xr
-
-    HAS_XARRAY = True
-except ImportError:
-    HAS_XARRAY = False
-
-try:
-    import zarr
-
-    HAS_ZARR = True
-except ImportError:
-    HAS_ZARR = False
+# Optional scientific libraries are NOT imported here: importing xarray
+# (which pulls pandas) and zarr costs seconds at worker start-up. Encoding
+# only checks sys.modules (an ndarray cannot exist unless numpy is already
+# imported); decoding imports the library on demand.
+HAS_NUMPY = importlib.util.find_spec("numpy") is not None
+HAS_XARRAY = importlib.util.find_spec("xarray") is not None
+HAS_ZARR = importlib.util.find_spec("zarr") is not None
 
 
 class ScientificArrayEncoder(json.JSONEncoder):
@@ -86,7 +75,8 @@ class ScientificArrayEncoder(json.JSONEncoder):
 
     def default(self, obj: Any) -> Any:
         """Encode scientific objects into JSON-serializable structures."""
-        if HAS_NUMPY and isinstance(obj, np.ndarray):
+        np = sys.modules.get("numpy")
+        if np is not None and isinstance(obj, np.ndarray):
             if obj.flags.writeable:
                 obj = obj.copy()
             data = base64.b64encode(obj.tobytes()).decode("ascii")
@@ -97,7 +87,8 @@ class ScientificArrayEncoder(json.JSONEncoder):
                 "shape": obj.shape,
                 "data": data,
             }
-        if HAS_XARRAY and isinstance(obj, (xr.Dataset, xr.DataArray)):
+        xr = sys.modules.get("xarray")
+        if xr is not None and isinstance(obj, (xr.Dataset, xr.DataArray)):
             # Serialize XArray to dict representation (no netcdf dependency)
             data_dict = obj.to_dict()
             return {
@@ -105,7 +96,8 @@ class ScientificArrayEncoder(json.JSONEncoder):
                 "type": "xarray_dict",
                 "data": data_dict,
             }
-        if HAS_ZARR and isinstance(obj, (zarr.Array, zarr.Group)):
+        zarr = sys.modules.get("zarr")
+        if zarr is not None and isinstance(obj, (zarr.Array, zarr.Group)):
             # Serialize Zarr objects using pickle as fallback (opt-in, see above)
             _require_pickle("Zarr")
             data = base64.b64encode(pickle.dumps(obj)).decode("ascii")
@@ -125,11 +117,13 @@ def scientific_array_hook(dct: Any) -> Any:
     if dct.get("__scientific_array__"):
         arr_type = dct.get("type")
         if arr_type == "numpy" and HAS_NUMPY:
+            np = importlib.import_module("numpy")
             data = base64.b64decode(dct["data"])
             dtype = np.dtype(dct["dtype"])
             shape = dct["shape"]
             return np.frombuffer(data, dtype=dtype).reshape(shape)
         if arr_type == "xarray_dict" and HAS_XARRAY:
+            xr = importlib.import_module("xarray")
             # Reconstruct XArray from dict representation
             data_dict = dct["data"]
             if "data_vars" in data_dict:
