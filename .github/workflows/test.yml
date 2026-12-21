@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # The PR branch itself, not the merge ref: fixes pushed back must not
+          # carry a "Merge X into Y" commit onto the branch.
+          ref: ${{ github.head_ref }}
           persist-credentials: true
           fetch-depth: 0
       - id: setup-uv
