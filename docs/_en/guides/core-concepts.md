@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Understanding fundamental Taskiq-Flow concepts and architecture**
 
-> **Version**: {VERSION}
+> **Version**: {{ site.version }}
 
 ---
 

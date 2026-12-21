@@ -8,7 +8,7 @@ color_scheme: dark
 
 **DAG NetworkX Analysis: Critical Path, Parallel Groups, Export**
 
-> **Version**: {VERSION} | **File**: `examples/dag_visualization_demo.py`
+> **Version**: {{ site.version }} | **File**: `examples/dag_visualization_demo.py`
 
 ---
 

@@ -6,7 +6,7 @@ nav_order: 23
 
 **Statut d'exécution des pipelines séquentiels avec PipelineTrackingManager**
 
-> **Version**: {VERSION} | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }})
+> **Version**: {{ site.version }} | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }})
 
 ---
 

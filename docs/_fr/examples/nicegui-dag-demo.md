@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Visualisation interactive de DAG avec NiceGUI et MermaidGenerator**
 
-> **Version** : {VERSION} | **Fichier** : `examples/nicegui_dag_demo.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/nicegui_dag_demo.py`
 
 ---
 

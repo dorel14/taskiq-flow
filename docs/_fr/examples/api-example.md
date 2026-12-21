@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Intégration FastAPI pour gestion distante de pipelines**
 
-> **Version** : {VERSION} | **Fichier** : `examples/api_example.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/api_example.py`
 
 ---
 

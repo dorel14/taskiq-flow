@@ -8,7 +8,7 @@ color_scheme: dark
 
 **DAG dataflow complet avec exécution parallèle, map-reduce et visualisation**
 
-> **Version** : {VERSION} | **Fichier** : `examples/dataflow_audio_pipeline.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/dataflow_audio_pipeline.py`
 
 ---
 

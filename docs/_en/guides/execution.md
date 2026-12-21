@@ -6,7 +6,7 @@ nav_order: 22
 
 **Understanding execution models, modes, and result handling**
 
-> **Version**: {VERSION} | **Applies to**: SequentialPipeline, DataflowPipeline, MapReduce | **See also**: [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
+> **Version**: {{ site.version }} | **Applies to**: SequentialPipeline, DataflowPipeline, MapReduce | **See also**: [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
 
 ---
 

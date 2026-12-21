@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Pipeline execution tracking with PipelineTrackingManager**
 
-> **Version**: {VERSION} | **File**: `examples/tracking_demo.py`
+> **Version**: {{ site.version }} | **File**: `examples/tracking_demo.py`
 
 ---
 

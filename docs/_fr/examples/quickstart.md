@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Pipeline séquentiel simple avec opérations map, filter, group**
 
-> **Version** : {VERSION} | **Fichier** : `examples/quickstart.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/quickstart.py`
 
 ---
 

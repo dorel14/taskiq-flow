@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Task decorators, pipeline_task, and utility decorators**
 
-> **Version**: {VERSION} | **Module**: `taskiq_flow.decorators`
+> **Version**: {{ site.version }} | **Module**: `taskiq_flow.decorators`
 
 ---
 

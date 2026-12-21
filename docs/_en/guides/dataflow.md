@@ -7,7 +7,7 @@ nav_order: 29
 
 **Build complex, parallel pipelines using data-driven DAG orchestration**
 
-> **Version**: {VERSION} | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Core Concepts]({{ '/en/guides/core-concepts/' | relative_url }})
+> **Version**: {{ site.version }} | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Core Concepts]({{ '/en/guides/core-concepts/' | relative_url }})
 
 ---
 

@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Streaming d'événements en temps réel via WebSockets**
 
-> **Version** : {VERSION} | **Fichier** : `examples/websocket_demo.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/websocket_demo.py`
 
 ---
 

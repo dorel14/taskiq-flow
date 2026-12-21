@@ -8,7 +8,7 @@ color_scheme: dark
 
 **PipelineTrackingManager, storage backends, and status models**
 
-> **Version**: {VERSION} | **Module**: `taskiq_flow.tracking`, `taskiq_flow.tracking.models`
+> **Version**: {{ site.version }} | **Module**: `taskiq_flow.tracking`, `taskiq_flow.tracking.models`
 
 ---
 

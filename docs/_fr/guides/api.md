@@ -6,7 +6,7 @@ nav_order: 28
 
 **Gestion de pipelines via FastAPI : exécution distante, visualisation, tableaux de bord**
 
-> **Version** : {VERSION} | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
+> **Version** : {{ site.version }} | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -47,7 +47,7 @@ pipeline = DataflowPipeline.from_tasks(broker, [process])
 pipeline.pipeline_id = "my_pipeline"
 
 # 3. Create FastAPI app with visualization API
-app = FastAPI(title="Taskiq-Flow API", version="{VERSION}")
+app = FastAPI(title="Taskiq-Flow API", version="1.0.0")
 viz_api = create_visualization_api(broker, app)
 viz_api.add_pipeline("my_pipeline", pipeline)
 
