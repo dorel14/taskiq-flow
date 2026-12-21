@@ -29,16 +29,27 @@ except ImportError:
     IntervalTrigger = None
 
 from taskiq_flow.pipeliner import Pipeline
+from taskiq_flow.scheduling.triggers import create_cron_trigger
 
 logger = logging.getLogger(__name__)
 
 
 async def _run_pipeline(
-    pipeline: Pipeline[Any, Any],
+    pipeline: Pipeline[Any, Any] | str,
     args: tuple[Any, ...],
     kwargs: dict[str, Any],
 ) -> Any:
-    """Execute the pipeline."""
+    """Execute the pipeline (an instance, or its id in the Pipeline registry)."""
+    if isinstance(pipeline, str):
+        registered = Pipeline.get_pipeline(pipeline)
+        if registered is None:
+            logger.error(
+                "Scheduled pipeline %s is not registered in this process: "
+                "create it with the same pipeline_id before starting the scheduler",
+                pipeline,
+            )
+            raise LookupError(f"Pipeline {pipeline!r} is not registered")
+        pipeline = registered
     try:
         logger.info(
             f"Executing scheduled pipeline: {pipeline.pipeline_id or 'unknown'}",
@@ -490,15 +501,13 @@ class PipelineScheduler:
         jitter: int | None = None,
     ) -> str:
         """Schedule pipeline with cron trigger."""
-        trigger = CronTrigger(
-            cron,
-            timezone=timezone,
-            jitter=jitter,
-        )
+        # CronTrigger(cron) would read the expression as its first field, `year`
+        trigger = create_cron_trigger(cron, timezone=timezone, jitter=jitter)
         job = self.scheduler.add_job(
             _run_pipeline,
             trigger=trigger,
-            args=[pipeline, args, kwargs or {}],
+            # Job stores pickle args and a Pipeline holds its broker: store its id
+            args=[Pipeline.register_pipeline(pipeline), args, kwargs or {}],
             misfire_grace_time=misfire_grace_time,
             jobstore="default",
         )
@@ -518,7 +527,7 @@ class PipelineScheduler:
         job = self.scheduler.add_job(
             _run_pipeline,
             trigger=trigger,
-            args=[pipeline, args, kwargs or {}],
+            args=[Pipeline.register_pipeline(pipeline), args, kwargs or {}],
             misfire_grace_time=misfire_grace_time,
             jobstore="default",
         )
@@ -547,7 +556,7 @@ class PipelineScheduler:
         job = self.scheduler.add_job(
             _run_pipeline,
             trigger=trigger,
-            args=[pipeline, args, kwargs or {}],
+            args=[Pipeline.register_pipeline(pipeline), args, kwargs or {}],
             misfire_grace_time=misfire_grace_time,
             jobstore="default",
         )
