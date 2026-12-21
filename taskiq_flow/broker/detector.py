@@ -28,7 +28,8 @@ from taskiq.brokers.inmemory_broker import InMemoryBroker
 from taskiq.brokers.shared_broker import AsyncSharedBroker
 
 try:
-    from taskiq_redis import RedisStreamBroker as RedisBroker
+    # Base of RedisStreamBroker, ListQueueBroker and PubSubBroker.
+    from taskiq_redis.redis_broker import BaseRedisBroker as RedisBroker
 
     HAS_REDIS = True
 except ImportError:

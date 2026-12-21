@@ -9,10 +9,10 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
-# ruff: noqa: PLC0415
 from taskiq import AsyncBroker
 
 from taskiq_flow.broker.detector import BrokerDetector, BrokerType
+from taskiq_flow.storage.factory import _extract_redis_url_from_broker
 from taskiq_flow.tracking.memory_storage import InMemoryPipelineStorage
 from taskiq_flow.tracking.redis_storage import RedisPipelineStorage
 from taskiq_flow.tracking.storage import PipelineStorage
@@ -51,19 +51,4 @@ class TrackingStorageFactory:
     @staticmethod
     def _extract_redis_url(broker: AsyncBroker) -> str | None:
         """Extract Redis URL from broker if possible."""
-        # First, try to get URL from broker's url attribute (for any broker type)
-        broker_url = getattr(broker, "url", None)
-        if broker_url and str(broker_url).startswith("redis://"):
-            return str(broker_url)
-
-        # Then, try to import taskiq_redis and check if it's a RedisBroker
-        try:
-            from taskiq_redis.broker import RedisBroker
-
-            if isinstance(broker, RedisBroker):
-                # Assuming broker has a url attribute or similar
-                # This might need adjustment based on actual taskiq-redis implementation
-                return getattr(broker, "url", None) or "redis://localhost:6379"
-        except ImportError:
-            pass
-        return None
+        return _extract_redis_url_from_broker(broker)
