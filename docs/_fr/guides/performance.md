@@ -206,15 +206,15 @@ Les résultats de pipeline restent dans le stockage de suivi. Nettoyez après us
 
 {% raw %}
 ```python
-# Après traitement, supprimez l'enregistrement du pipeline
-await tracking.delete_pipeline(pipeline.pipeline_id)
+# Pas de suppression par pipeline : purgez les enregistrements plus vieux qu'un TTL
+removed = await tracking.cleanup(ttl_seconds=86400)
 ```
 {% endraw %}
 Ou définissez un TTL sur le stockage :
 
 {% raw %}
 ```python
-RedisPipelineStorage(redis, ttl_seconds=86400)  # Suppression auto après 1 jour
+RedisPipelineStorage(redis_url, ttl_seconds=86400)  # Suppression auto après 1 jour
 ```
 {% endraw %}
 ---

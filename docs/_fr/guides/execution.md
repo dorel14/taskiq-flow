@@ -232,34 +232,29 @@ Au-delà du timeout, le worker annule la tâche et enregistre une
 
 ## 6. Contexte d'Exécution
 
-Chaque tâche reçoit un paramètre optionnel `context` contenant des métadonnées：
+taskiq-flow n'injecte pas d'objet contexte dans les tâches. Utilisez le `Context` de taskiq :
+l'état du pipeline voyage dans les labels du message.
 
 ```python
-from taskiq_flow import PipelineContext
+from taskiq import Context, TaskiqDepends
 
 @broker.task
-async def my_task(data: str, context: PipelineContext):
-    print(f"Pipeline ID: {context.pipeline_id}")
-    print(f"Step index: {context.step_index}")
-    print(f"Task ID: {context.task_id}")
+async def my_task(data: str, context: Context = TaskiqDepends()) -> str:
+    labels = context.message.labels
+    print("Task ID :", context.message.task_id)
+    print("Étape :", labels.get("_pipe_current_step"))
+    print("Pipeline ID :", labels.get("_pipe_id"))  # présent seulement si le tracking est activé
     return data.upper()
 ```
 
-**Champs du contexte**：
+Les noms de labels sont internes (`taskiq_flow.constants`) et peuvent changer.
 
-| Champ | Type | Description |
-|-------|------|-------------|
-| `pipeline_id` | `str` | Identifiant unique de l'instance de pipeline |
-| `step_index` | `int` | Index de cette étape dans la séquence |
-| `task_id` | `str` | ID de la tâche taskiq sous-jacente |
-| `execution_mode` | `str` | `"sequential"`, `"parallel"`, ou `"map_reduce"` |
-| `started_at` | `datetime` | Horodatage de démarrage du pipeline |
-| `broker` | `BaseBroker` | Référence au broker de tâches |
-
-Activer le passage de contexte lors de la construction du pipeline：
+Pour lire le résultat d'une tâche précédente par son id, utilisez `PipelineContext` :
 
 ```python
-pipeline = Pipeline(broker).with_context(enable=True)
+from taskiq_flow.utils import PipelineContext
+
+value = await PipelineContext(broker).get_result(task_id)  # RuntimeError si absent ou en échec
 ```
 
 ---
@@ -397,22 +392,25 @@ pipeline.print_dag()
 ### 10.3. Inspecter les Arguments des Tâches
 
 ```python
+from taskiq import Context, TaskiqDepends
+
 @broker.task
-async def debug_task(data, context: PipelineContext):
-    print(f"Received: {data}")
-    print(f"Context: pipeline={context.pipeline_id}, step={context.step_index}")
+async def debug_task(data, context: Context = TaskiqDepends()):
+    print(f"Reçu : {data}")
+    print(f"Labels : {context.message.labels}")
     return data
 ```
 
 ### 10.4. Middleware de Traçage
 
-```python
-from taskiq_flow.middleware import PipelineMiddleware
+Tout middleware taskiq voit chaque étape. `PipelineMiddleware` pilote lui-même le pipeline : ajoutez un middleware séparé plutôt que d'en hériter.
 
-class DebugMiddleware(PipelineMiddleware):
-    async def on_step_complete(self, ctx, résultat):
-        print(f"Étape {ctx.task_id} complétée avec: {résultat}")
-        await super().on_step_complete(ctx, résultat)
+```python
+from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
+
+class DebugMiddleware(TaskiqMiddleware):
+    async def post_execute(self, message: TaskiqMessage, result: TaskiqResult) -> None:
+        print(f"Tâche {message.task_id} ({message.task_name}) -> {result.return_value!r}")
 
 broker.add_middlewares(DebugMiddleware())
 ```
@@ -423,24 +421,28 @@ broker.add_middlewares(DebugMiddleware())
 
 ### 11.1. Limites de Concurrence
 
+taskiq-flow n'a pas de limite globale. Les limites qui existent :
+
 ```python
-# Limiter le total des tâches parallèles globalement
-from taskiq_flow.optimization.parallel import set_max_parallel_tasks
-set_max_parallel_tasks(20)  # jamais plus de 20 tâches simultanées
+# DataflowPipeline / ExecutionEngine : tâches simultanées dans une exécution
+pipeline = DataflowPipeline.from_tasks(broker, tasks).with_options(max_parallel=20)
+
+# MapReduce : éléments traités en même temps
+result = await MapReduce.map(broker, process_item, items, output="out", max_parallel=8)
 ```
+
+Le `Pipeline` séquentiel ignore `max_parallel`. Côté worker, `taskiq worker --max-async-tasks N`
+limite le nombre de tâches exécutées simultanément par un worker.
 
 ### 11.2. Parallélisme Sélectif
 
-Toutes les tâches ne bénéficient pas du parallélisme：
+Toutes les tâches ne profitent pas du parallélisme :
 
-```python
-# Tâches liées au CPU: bénéficient du parallélisme jusqu'au nombre de cœurs
-# Tâches liées aux E/S: peuvent gérer un parallélisme plus élevé
-# Tâches petites/rapides: le surcoût peut l'emporter sur les bénéfices
+- Tâches CPU : gain jusqu'au nombre de cœurs
+- Tâches I/O : supportent un parallélisme plus élevé
+- Petites tâches rapides : le surcoût peut dépasser le gain
 
-# Astuce: Profiler avec différentes valeurs max_parallel
-pipeline.map(process_item, items, max_parallel=8)
-```
+Mesurez avec quelques valeurs de `max_parallel` avant de choisir.
 
 ### 11.3. Empreinte Mémoire
 

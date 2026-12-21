@@ -206,15 +206,15 @@ Pipeline results stay in tracking storage. Clean up after you're done:
 
 {% raw %}
 ```python
-# After processing, delete pipeline record
-await tracking.delete_pipeline(pipeline.pipeline_id)
+# There is no per-pipeline delete: purge records older than a TTL
+removed = await tracking.cleanup(ttl_seconds=86400)
 ```
 {% endraw %}
 Or set TTL on storage:
 
 {% raw %}
 ```python
-RedisPipelineStorage(redis, ttl_seconds=86400)  # Auto-delete after 1 day
+RedisPipelineStorage(redis_url, ttl_seconds=86400)  # Auto-delete after 1 day
 ```
 {% endraw %}
 ---
