@@ -1,6 +1,7 @@
 """PipelineScheduler with the real APScheduler and a persistent SQLite job store."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from taskiq import InMemoryBroker
@@ -28,7 +29,7 @@ async def test_cron_schedule_on_sqlite_store(tmp_path: Path) -> None:
     scheduler = PipelineScheduler(broker, job_store_url=url)
     await scheduler.start()
     try:
-        pipeline = Pipeline(broker, add_one)
+        pipeline: Pipeline[Any, Any] = Pipeline(broker, add_one)
         pipeline.pipeline_id = "every-five-minutes"
         job_id = await scheduler.schedule(pipeline, cron="*/5 * * * *")
         (job,) = scheduler.list_jobs()
@@ -41,7 +42,7 @@ async def test_cron_schedule_on_sqlite_store(tmp_path: Path) -> None:
 
 @pytest.mark.anyio
 async def test_run_pipeline_by_id() -> None:
-    pipeline = Pipeline(broker, add_one)
+    pipeline: Pipeline[Any, Any] = Pipeline(broker, add_one)
     pipeline_id = Pipeline.register_pipeline(pipeline)
     task = await _run_pipeline(pipeline_id, (1,), {})
     assert (await task.wait_result()).return_value == 2

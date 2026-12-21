@@ -1,7 +1,9 @@
 """LabelBasedScheduler schedules are read and run by taskiq's LabelScheduleSource."""
 
+from typing import Any
+
 import pytest
-from taskiq import InMemoryBroker
+from taskiq import InMemoryBroker, ScheduledTask
 from taskiq.schedule_sources import LabelScheduleSource
 
 from taskiq_flow import Pipeline
@@ -15,7 +17,7 @@ async def double(value: int) -> int:
     return value * 2
 
 
-async def _schedules() -> list:
+async def _schedules() -> list[ScheduledTask]:
     source = LabelScheduleSource(broker)
     await source.startup()
     return await source.get_schedules()
@@ -24,8 +26,8 @@ async def _schedules() -> list:
 @pytest.mark.anyio
 async def test_label_schedule_runs_the_pipeline() -> None:
     scheduler = LabelBasedScheduler(broker)
-    first = Pipeline(broker, double)
-    second = Pipeline(broker, double)
+    first: Pipeline[Any, Any] = Pipeline(broker, double)
+    second: Pipeline[Any, Any] = Pipeline(broker, double)
     await scheduler.schedule_with_label(first, label="a", cron="* * * * *", args=(2,))
     await scheduler.schedule_with_label(second, label="b", cron="0 * * * *", args=(5,))
 
@@ -45,7 +47,10 @@ async def test_label_schedule_runs_the_pipeline() -> None:
 async def test_disable_and_remove_update_labels() -> None:
     scheduler = LabelBasedScheduler(broker)
     await scheduler.schedule_with_label(
-        Pipeline(broker, double), label="c", cron="* * * * *", args=(1,)
+        Pipeline(broker, double),
+        label="c",
+        cron="* * * * *",
+        args=(1,),
     )
     assert "c" in {s.schedule_id for s in await _schedules()}
     scheduler.disable_schedule("c")
