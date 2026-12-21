@@ -223,13 +223,14 @@ RedisPipelineStorage(redis, ttl_seconds=86400)  # Auto-delete after 1 day
 
 ### 5.1. Built-in Timing
 
-Each step records duration automatically (with tracking enabled):
+Each step records start and end timestamps (with tracking enabled):
 
 {% raw %}
 ```python
 status = await tracking.get_status(pipeline_id)
 for step in status.steps:
-    print(f"{step.name}: {step.duration_ms}ms")
+    if step.started_at and step.finished_at:
+        print(f"{step.task_name}: {(step.finished_at - step.started_at).total_seconds():.3f}s")
 ```
 {% endraw %}
 Identify slowest steps → optimization targets.
@@ -467,8 +468,9 @@ async def benchmark(pipeline, iterations=10):
 {% raw %}
    ```python
    status = await tracking.get_status(pipeline_id)
-   slowest = max(status.steps, key=lambda s: s.duration_ms)
-   print(f"Slowest step: {slowest.name} at {slowest.duration_ms}ms")
+   done = [s for s in status.steps if s.started_at and s.finished_at]
+   slowest = max(done, key=lambda s: s.finished_at - s.started_at)
+   print(f"Slowest step: {slowest.task_name}")
    ```
 {% endraw %}
 2. Profile with cProfile to see where time is spent

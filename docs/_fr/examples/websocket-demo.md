@@ -150,7 +150,7 @@ ws.onmessage = (event) => {
 
     switch (data.type) {
         case 'StepCompleteEvent':
-            console.log(`Étape ${data.step_name} finie:`, data.result);
+            console.log(`Étape ${data.task_name} finie:`, data.result);
             break;
         case 'PipelineCompleteEvent':
             console.log('Pipeline terminé avec statut:', data.status);
@@ -173,12 +173,12 @@ Lorsque le pipeline s'exécute, les événements suivants sont broadcastés :
 
 2. **StepStartEvent** (pour add_one)
    ```json
-   {"type": "StepStartEvent", "pipeline_id": "websocket_demo", "step_name": "add_one", ...}
+   {"type": "StepStartEvent", "pipeline_id": "websocket_demo", "task_name": "add_one", ...}
    ```
 
 3. **StepCompleteEvent** (pour add_one)
    ```json
-   {"type": "StepCompleteEvent", "pipeline_id": "websocket_demo", "step_name": "add_one", "result": 6, "duration_ms": 1.2, ...}
+   {"type": "StepCompleteEvent", "pipeline_id": "websocket_demo", "task_name": "add_one", "result": 6, ...}
    ```
 
 4. **StepStartEvent** (pour multiply_by_two)

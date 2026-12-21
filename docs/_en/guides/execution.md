@@ -353,11 +353,11 @@ status = await tracking.get_status(pipeline.pipeline_id)
 print(f"Status: {status.status}")        # PENDING, RUNNING, COMPLETED, FAILED
 print(f"Steps: {len(status.steps)}")     # Number of completed steps
 print(f"Started: {status.started_at}")
-print(f"Completed: {status.completed_at}")
+print(f"Finished: {status.finished_at}")
 
 # Get step-by-step history
 for step in status.steps:
-    print(f"  {step.name}: {step.status} ({step.duration_ms}ms)")
+    print(f"  {step.task_name}: {step.status} ({step.started_at} → {step.finished_at})")
 ```
 
 **Status values**:
