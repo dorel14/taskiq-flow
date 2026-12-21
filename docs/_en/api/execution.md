@@ -14,177 +14,165 @@ color_scheme: dark
 
 ## ExecutionEngine
 
-Low-level engine for executing DAGs directly, bypassing Pipeline abstraction.
+Low-level engine that runs a DAG directly, without the Pipeline abstraction.
 
 ```python
-from taskiq_flow import ExecutionEngine, DataflowRegistry
+from taskiq_flow import DataflowRegistry, ExecutionEngine
 
-# Build registry manually
 registry = DataflowRegistry()
-registry.register_task(load, output="raw", inputs=[])
+registry.register_external_input("source")  # else build_dag() raises ValueError
+registry.register_task(load, output="raw", inputs=["source"])
 registry.register_task(process, output="clean", inputs=["raw"])
 registry.register_task(save, output="saved", inputs=["clean"])
 
-# Build DAG
 dag = registry.build_dag()
 
-# Create engine
-engine = ExecutionEngine(broker, dag)
-
-# Execute
-results = await engine.execute(inputs={"source": "data.csv"})
-# results = {"raw": ..., "clean": ..., "saved": ...}
+engine = ExecutionEngine(broker, dag, registry=registry)
+results = await engine.execute({"source": "data.csv"})
+# results: produced outputs keyed by name ("raw", "clean", "saved")
 ```
 
-**Constructor**:
+**Constructor** (main parameters):
+
 ```python
 ExecutionEngine(
-    broker: BaseBroker,
-    dag: DAG,
-    max_parallel: int = None,
-    on_step_complete: callable = None
+    broker,
+    dag,
+    registry=None,
+    fail_fast=True,
+    continue_on_error=False,
+    skip_failed=False,
+    max_parallel=None,
+    error_mode=None,
+    error_callback=None,
+    resource_aware=False,        # experimental
+    resource_profiles=None,
+    adaptive_parallelism=False,
+    scheduling=None,
 )
 ```
 
 **Methods**:
 
-| Method | Signature | Description |
-|--------|-----------|-------------|
-| `execute` | `execute(inputs: dict) -> dict` | Run the DAG with given inputs |
-| `execute_async` | `execute_async(inputs: dict) -> AsyncIterator` | Stream results as they complete |
-| `cancel` | `cancel()` | Stop running execution |
+| Method | Description |
+|--------|-------------|
+| `await execute(inputs: dict, pipeline_id: str \| None = None) -> dict` | Run the DAG; returns every produced output keyed by name |
+| `get_execution_report() -> dict` | Counts of the last run: `total_tasks`, `completed`, `failed`, ... |
 
-**Events**:
-
-```python
-async def on_step(task_name: str, result: Any):
-    print(f"Step {task_name} completed")
-
-engine = ExecutionEngine(broker, dag, on_step_complete=on_step)
-```
+There is no `execute_async`, `cancel` or `on_step_complete` callback. To follow progress, use hooks
+([WebSocket API]({{ '/en/api/websocket/' | relative_url }})) or tracking.
 
 ---
 
 ## DAG (Directed Acyclic Graph)
 
-Represents the execution graph of tasks.
+Dataclass holding the execution graph. You normally get one from `registry.build_dag()` or
+`DAGBuilder.from_tasks(...)` rather than building it by hand.
 
 ```python
 from taskiq_flow.dataflow import DAG, DAGNode
 
 dag = DAG()
-node = DAGNode(task=my_task, output="result", inputs=["input_a"])
-dag.add_node(node)
+a, b = DAGNode(task=load), DAGNode(task=process)
+dag.add_node(a)
+dag.add_node(b)
+dag.add_edge(a, b)       # b depends on a
+dag.compute_levels()
 ```
 
-**DAG Methods**:
+**Fields**: `nodes: list[DAGNode]`, `edges: list[tuple[DAGNode, DAGNode]]`, `levels: list[list[DAGNode]]`.
+
+**Methods**:
 
 | Method | Description |
 |--------|-------------|
-| `add_node(node: DAGNode)` | Add a task node |
-| `add_edge(from_task, to_task)` | Add dependency |
-| `topological_sort() -> list[DAGNode]` | Return execution order |
-| `get_parallel_levels() -> list[list[DAGNode]]` | Group nodes by parallel execution level |
-| `validate()` | Check for cycles, missing nodes |
-| `print()` | ASCII visualization to console |
+| `add_node(node)` | Add a node |
+| `add_edge(from_node, to_node)` | Add a dependency |
+| `get_node_by_task(task)` | Find the node of a task |
+| `topological_sort() -> list[DAGNode]` | Execution order (raises on cycles) |
+| `compute_levels()` | Fill `levels` (nodes that can run in parallel) |
+| `get_ready_tasks(completed: set[DAGNode]) -> list[DAGNode]` | Nodes whose dependencies are done |
 
-**DAG Properties**:
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `nodes` | `list[DAGNode]` | All nodes in graph |
-| `edges` | `set[tuple[DAGNode, DAGNode]]` | Dependency edges |
-| `roots` | `list[DAGNode]` | Nodes with no dependencies |
-| `leaves` | `list[DAGNode]` | Nodes with no dependents |
+Validation and display live elsewhere: `DAGBuilder.validate_dag(dag)` and
+`DAGVisualizer.print_ascii(dag)`.
 
 ---
 
 ## DAGNode
 
-Represents a single task in the DAG with its I/O specification.
+One task in the DAG. Its inputs and output come from the task metadata (`@pipeline_task` or the registry), not from the node.
 
-```python
-from taskiq_flow.dataflow import DAGNode
-
-node = DAGNode(
-    task=my_task_function,
-    output="result_key",
-    inputs=["input_a", "input_b"],
-    metadata={"description": "My task"}
-)
-```
-
-**Properties**:
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `task` | `Callable` | The task function |
-| `task_name` | `str` | Auto-generated or custom name |
-| `output` | `str` | Output key (single) |
-| `outputs` | `list[str]` | Output keys (multiple) |
-| `inputs` | `list[str]` | Required input keys |
-| `metadata` | `dict` | Arbitrary metadata |
+| Field | Type | Description |
+|-------|------|-------------|
+| `task` | `Any` | The taskiq task |
+| `dependencies` | `list[DAGNode]` | Nodes this node depends on |
+| `dependents` | `list[DAGNode]` | Nodes depending on this one |
+| `level` | `int` | Topological level (0 = no dependencies) |
+| `task_name` | `str` (property) | Name of the task |
 
 ---
 
 ## DAGBuilder
 
-Helper to construct DAGs programmatically (less common; usually use DataflowRegistry).
+Static helpers that build a DAG from `@pipeline_task` functions (no instance, no `add_task`).
 
 ```python
-from taskiq_flow import DAGBuilder
+from taskiq_flow import DAGBuilder, pipeline_task
 
-builder = DAGBuilder()
-builder.add_task(task1, output="a", inputs=[])
-builder.add_task(task2, output="b", inputs=["a"])
-builder.add_task(task3, output="c", inputs=["a", "b"])
+@pipeline_task(output="raw")
+async def load() -> list: ...
 
-dag = builder.build()
-```
+@pipeline_task(output="clean", inputs=["raw"])
+async def process(raw: list) -> list: ...
 
-**Builder Pattern**:
+dag = DAGBuilder.from_tasks([load, process])
 
-```python
-dag = (DAGBuilder()
-    .node(load, output="raw", inputs=[])
-    .node(process, output="clean", inputs=["raw"])
-    .node(save, output="saved", inputs=["clean"])
-    .build()
-)
+# Raises ValueError on cycles or missing inputs (from_tasks already calls it)
+DAGBuilder.validate_dag(dag)
+
+# List the inputs that no task produces
+missing = DAGBuilder.analyze_missing_dependencies([process], registry)
 ```
 
 ---
 
 ## MapReduce
 
-Utility for parallel map followed by reduce.
+Static helpers for parallel map and reduce. They return values, not tasks.
 
 ### MapReduce.map
 
 ```python
 from taskiq_flow import MapReduce
+from taskiq_flow.map_reduce import ChunkConfig
 
-mapped = await MapReduce.map(
+result = await MapReduce.map(
     broker,
-    map_func,          # Task function to apply
-    items: Iterable,   # Items to process
-    output: str = "mapped",
-    max_parallel: int = None
+    task,                      # taskiq task applied to each item
+    items,                     # list
+    output="mapped",           # required
+    param_name=None,           # kwarg name receiving the item
+    max_parallel=None,
+    chunk_config=None,         # ChunkConfig(chunk_size=100, ...)
+    progress_callback=None,    # callable(done, total)
 )
-# Returns: MapReduceResult (behaves like Task)
+# result: MapResult with .results, .errors, .items_processed, .duration, .success_rate
 ```
+
+`MapReduce.map_sweep(broker, task, param_values: dict[str, list], output, max_parallel=None)` runs the task on the Cartesian product of the parameter values.
 
 ### MapReduce.reduce
 
 ```python
-reduced = await MapReduce.reduce(
+total = await MapReduce.reduce(
     broker,
-    reduce_func,       # Aggregation function
-    mapped_result,     # Output from MapReduce.map
-    input_name: str,   # Name of mapped output to consume
-    output: str = "reduced"
+    task,                # reduce task
+    inputs,              # list of values (e.g. result.results)
+    output="reduced",    # required
+    initial=None,
+    chunk_size=None,     # chunked reduction for big lists
 )
-# Returns: Task (with final result)
+# total: the reduced value
 ```
 
 ### MapReduce.map_reduce (combined)
@@ -192,16 +180,16 @@ reduced = await MapReduce.reduce(
 ```python
 final = await MapReduce.map_reduce(
     broker,
-    map_func,
+    map_task,
+    reduce_task,          # second argument, before items
     items,
-    reduce_func,
     map_output="mapped",
-    reduce_output="final",
-    max_parallel=10
+    reduce_output="reduced",
+    map_param_name=None,
+    max_parallel=10,
+    reduce_chunk_size=None,
 )
 ```
-
-All three return Task objects; call `.wait_result()` to retrieve value.
 
 ---
 
@@ -210,54 +198,39 @@ All three return Task objects; call `.wait_result()` to retrieve value.
 Manual task registration for dynamic pipeline construction.
 
 ```python
-from taskiq_flow import DataflowRegistry
+from taskiq_flow import DataflowRegistry, ExecutionEngine
 
 registry = DataflowRegistry()
+registry.register_external_input("audio_files")
+registry.register_task(extract, output="features", inputs=["audio_files"])
+registry.register_task(tag, output="tags", inputs=["features"])
 
-# Register tasks with explicit I/O
-registry.register_task(
-    task=extract,
-    output="features",
-    inputs=["audio_files"]  # external input
-)
-registry.register_task(
-    task=tag,
-    output="tags",
-    inputs=["features"]  # depends on extract's output
-)
-
-# Inspect
-print("Tasks:", [t.task_name for t in registry.get_tasks()])
 print("Outputs:", registry.get_outputs())
 print("External inputs:", registry.get_external_inputs())
 
-# Build DAG
 dag = registry.build_dag()
-dag.print()
-
-# Execute via ExecutionEngine
-engine = ExecutionEngine(broker, dag)
-results = await engine.execute(inputs={"audio_files": files})
+engine = ExecutionEngine(broker, dag, registry=registry)
+results = await engine.execute({"audio_files": files})
 ```
 
-**Registry Queries**:
+**Methods**:
 
 | Method | Description |
 |--------|-------------|
-| `get_tasks()` | List all registered TaskNode objects |
-| `get_outputs()` | List all output keys |
-| `get_external_inputs()` | List inputs not produced by any task |
-| `get_producer(output_key)` | Get task producing given output |
-| `get_consumers(input_key)` | List tasks consuming given input |
-| `build_dag()` | Construct DAG, validate, return ready-to-execute |
+| `register_task(task, output, inputs=None, **metadata)` | Declare what a task produces and consumes |
+| `register_external_input(name)` | Declare an input given at execution time |
+| `get_tasks()` | Registered tasks |
+| `get_task_metadata(task)` | Metadata of one task |
+| `get_outputs()` / `get_external_inputs()` | Output names / external input names |
+| `get_producer(name)` / `get_consumers(name)` | Task producing / tasks consuming a data name |
+| `build_dag()` | Build the DAG; raises `ValueError` on a missing producer or a cycle |
+| `clear()` | Remove everything |
 
 ---
 
 ## Version Notes
 
-- **ExecutionEngine** introduced in v0.3.0
 - `DAG` and `DAGNode` are used internally by DataflowPipeline
-- MapReduce utility available since v0.2.0
 
 ---
 
