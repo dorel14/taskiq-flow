@@ -675,6 +675,16 @@ scheduler = PipelineScheduler(
 )
 ```
 
+Un job store Redis est aussi pris en charge (URL `redis://`, `rediss://` ou
+`unix://`, nécessite le paquet `redis`) :
+
+```python
+scheduler = PipelineScheduler(broker, job_store_url="redis://localhost:6379/0")
+```
+
+Comme le job store SQL, APScheduler stocke les jobs en pickle : utilisez une
+instance Redis sur laquelle aucun client non fiable ne peut écrire.
+
 #### Opérations CRUD du JobPersistenceManager
 
 ```python

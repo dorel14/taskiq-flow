@@ -57,7 +57,7 @@ jobs:
     strategy:
       matrix:
         py_version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
-        pydantic_ver: [ "<2", ">=2.5,<3" ]
+        pydantic_ver: [ ">=2.5,<3" ]  # pyproject requires pydantic>=2
         os: [ ubuntu-latest, windows-latest, macos-latest ]
     runs-on: "${{ matrix.os }}"
     permissions:
