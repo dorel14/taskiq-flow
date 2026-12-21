@@ -1,9 +1,10 @@
 name: Sync Changelogs
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths:
       - "CHANGELOG.md"
+  workflow_dispatch:
 
 jobs:
   sync:
@@ -12,37 +13,36 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GH_TOKEN }}
 
       - name: Translate changelog to French with Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          # Extraire le changelog anglais
-          CHANGELOG_EN=$(cat CHANGELOG.md)
+          # jq builds the JSON so quotes and newlines in the changelog stay valid
+          jq -n --rawfile log CHANGELOG.md '{contents: [{parts: [{text: (
+            "Translate this English changelog to French. Do not translate code, "
+            + "commit hashes or links. Keep the markdown formatting, the "
+            + "<!-- version list --> marker and the version headers (##). "
+            + "Output only the French translation:\n\n" + $log)}]}]}' > body.json
 
-          # Appeler l'API Gemini
-          RESPONSE=$(curl -s https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$GEMINI_API_KEY \
+          curl -sSf "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent" \
+            -H "x-goog-api-key: $GEMINI_API_KEY" \
             -H "Content-Type: application/json" \
-            -d '{
-              "contents": [{
-                "parts": [{
-                  "text": "Translate this English changelog to French. Don't try to translate code blocks. Maintain markdown formatting and keep the version headers (##). Output only the French translation:\n\n'"$CHANGELOG_EN"'"
-                }]
-              }]
-            }')
+            -d @body.json > response.json
 
-          # Extraire le texte traduit
-          TRANSLATED=$(echo "$RESPONSE" | jq -r '.candidates[0].content.parts[0].text')
-
-          # Sauvegarder
-          echo "<!-- CHANGELOG FRANÇAIS - Traduit automatiquement par Gemini -->" > CHANGELOG.fr.md
-          echo "" >> CHANGELOG.fr.md
-          echo "$TRANSLATED" >> CHANGELOG.fr.md
+          {
+            echo "<!-- CHANGELOG FRANÇAIS - Traduit automatiquement par Gemini -->"
+            echo ""
+            jq -er '.candidates[0].content.parts[0].text' response.json
+          } > CHANGELOG.fr.md
 
       - name: Commit French changelog
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add CHANGELOG.fr.md
-          git diff --quiet && git diff --staged --quiet || git commit -m "docs: update French changelog translation"
+          # chore (not docs) so semantic-release does not cut a patch release for it
+          git diff --staged --quiet || git commit -m "chore(changelog): update French translation [skip ci]"
           git push
