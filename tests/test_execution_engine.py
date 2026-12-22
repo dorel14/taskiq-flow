@@ -237,6 +237,18 @@ class TestRetryParameters:
         assert len(calls) == 3
 
 
+def test_fail_fast_error_names_the_failed_task() -> None:
+    """fail_fast must not relabel the failed task as skipped (empty error)."""
+    broker = InMemoryBroker()
+    dag = _single_task_dag(broker)
+    engine, _, _ = _engine_with_fake_time(dag, broker, fail_times=1)
+
+    with pytest.raises(Exception, match="flaky: transient"):
+        asyncio.run(engine.execute({"x": 1}))
+    (state,) = engine.task_states.values()
+    assert state.state.value == "failed"
+
+
 class TestExperimentalWarnings:
     """P2: not-yet-wired features warn instead of silently doing nothing."""
 

@@ -736,7 +736,10 @@ class ExecutionEngine:
             if self.fail_fast:
                 # Cancel all pending tasks
                 for node in self.dag.nodes:
-                    if node.task not in self.completed_tasks:
+                    if (
+                        node.task not in self.completed_tasks
+                        and node.task not in self.failed_tasks
+                    ):
                         self.task_states[node.task].state = TaskState.SKIPPED
                         self._log(
                             logging.WARNING,
