@@ -8,10 +8,16 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
+import re
 import warnings
 from typing import Any
 
 from taskiq_flow.dataflow.dag import DAG
+
+
+def _mermaid_id(name: str) -> str:
+    """Mermaid node id for a name: task names contain '.' and ':', invalid ids."""
+    return re.sub(r"\W", "_", name)
 
 
 class MermaidGenerator:
@@ -45,11 +51,15 @@ class MermaidGenerator:
 
         # Ajouter les nœuds
         for node in self.dag.nodes:
-            lines.append(f'    {node.task.task_name}["{node.task.task_name}"]')
+            name = node.task.task_name
+            lines.append(f'    {_mermaid_id(name)}["{name}"]')
 
         # Ajouter les arêtes
         for from_node, to_node in self.dag.edges:
-            lines.append(f"    {from_node.task.task_name} --> {to_node.task.task_name}")
+            lines.append(
+                f"    {_mermaid_id(from_node.task.task_name)} --> "
+                f"{_mermaid_id(to_node.task.task_name)}",
+            )
 
         return "\n".join(lines)
 
@@ -91,7 +101,7 @@ class MermaidGenerator:
         # Ajouter les nœuds d'entrée externes
         external_inputs = all_inputs - all_outputs
         for inp in external_inputs:
-            lines.append(f'    {inp}_input["{inp}"]:::input')
+            lines.append(f'    {_mermaid_id(inp)}_input["{inp}"]:::input')
 
         # Ajouter les nœuds de tâche
         for node in self.dag.nodes:
@@ -100,7 +110,8 @@ class MermaidGenerator:
             if "condition" in task_name_lower or "branch" in task_name_lower:
                 node_class = "decision"
             lines.append(
-                f'    {node.task.task_name}["{node.task.task_name}"]:::{node_class}',
+                f"    {_mermaid_id(node.task.task_name)}"
+                f'["{node.task.task_name}"]:::{node_class}',
             )
 
         # Ajouter les arêtes depuis les entrées externes
@@ -108,11 +119,17 @@ class MermaidGenerator:
             for node in self.dag.nodes:
                 metadata = self._get_task_metadata(node.task)
                 if inp in metadata.get("inputs", []):
-                    lines.append(f"    {inp}_input --> {node.task.task_name}")
+                    lines.append(
+                        f"    {_mermaid_id(inp)}_input --> "
+                        f"{_mermaid_id(node.task.task_name)}",
+                    )
 
         # Ajouter les arêtes entre tâches
         for from_node, to_node in self.dag.edges:
-            lines.append(f"    {from_node.task.task_name} --> {to_node.task.task_name}")
+            lines.append(
+                f"    {_mermaid_id(from_node.task.task_name)} --> "
+                f"{_mermaid_id(to_node.task.task_name)}",
+            )
 
         return "\n".join(lines)
 

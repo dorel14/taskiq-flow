@@ -289,6 +289,14 @@ Utile pour déboguer des workflows complexes et partager la structure de pipelin
 
 *Exemple : `examples/dataflow_audio_pipeline.py` (Exemple 4)*
 
+### Vue en direct dans une page web (NiceGUI)
+
+Avec l'extra `nicegui`, `LiveDAGPreview` affiche le DAG avec les statuts des tâches mis à jour en direct :
+
+![Vue en direct d'un DAG avec NiceGUI](https://raw.githubusercontent.com/dorel14/taskiq-flow/master/docs/assets/nicegui-demo.png)
+
+*Exemple : `examples/nicegui_dag_demo.py` (`pip install "taskiq-flow[nicegui]"`)*
+
 ## Suivi & Monitoring de Pipelines
 
 Suivez les exécutions de pipeline en temps réel avec le `PipelineTrackingManager` :

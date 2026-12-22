@@ -5,7 +5,7 @@ color_scheme: dark
 ---
 # Example: nicegui_dag_demo.py
 
-**Interactive DAG visualization with NiceGUI and MermaidGenerator**
+**Live DAG view with NiceGUI: a fake e-commerce pipeline running in a loop**
 
 > **Version**: {{ site.version }} | **File**: `examples/nicegui_dag_demo.py`
 
@@ -13,269 +13,166 @@ color_scheme: dark
 
 ## Overview
 
-This example demonstrates how to build an interactive web application using **NiceGUI** to visualize a Taskiq-Flow `DataflowPipeline` DAG. It leverages the built-in `MermaidGenerator` to render flowcharts directly in the browser.
+This example builds the DAG of a fake e-commerce analytics pipeline with
+`DataflowPipeline`, then shows it in a NiceGUI web page with the components of
+`taskiq_flow.integration.nicegui`. A simulated run makes the task statuses
+progress in a loop, so you can watch the diagram, the table and the progress
+bar update live.
 
-Key themes:
-- Generating Mermaid.js diagrams from a DAG programmatically
-- Serving them via an interactive NiceGUI web app
-- Running the pipeline builder script separately from the web server
+No task is really executed: the statuses are simulated. Plug the same page on
+real statuses (your tracking storage, hooks...) through `status_source`.
+
+![Live DAG view with NiceGUI]({{ '/assets/nicegui-demo.png' | relative_url }})
 
 ---
 
 ## What This Example Shows
 
-- Using `DataflowPipeline.from_tasks()` to build a simple 3-step pipeline
-- Calling the internal `_build_dataflow_dag()` to obtain the DAG without executing
-- Using `MermaidGenerator.to_mermaid_with_styling()` to produce Mermaid code
-- Serving that diagram inside a NiceGUI `ui.markdown()` page
-- A dual-mode script: async DAG builder + synchronous NiceGUI server
+- A 9-task DAG with parallel branches, declared with `@pipeline_task`
+- `DataflowPipeline.from_tasks()` to build the DAG without executing it
+- `LiveDAGPreview` refreshing the diagram and the table from a status source
+- Task statuses as colours: pending, running, completed, failed, skipped
+- A progress bar, the critical path and the parallel groups of the DAG
 
 ---
 
 ## Code Walkthrough
 
-### 1. Pipeline Definition
+### 1. The pipeline
+
+Each task declares the data it reads (`inputs`) and the data it produces
+(`output`). The bodies return fake data: only the inputs and outputs shape the DAG.
 
 ```python
-from taskiq import InMemoryBroker
-from taskiq_flow import DataflowPipeline, pipeline_task
+@broker.task
+@pipeline_task(output="orders", inputs=["source"])
+async def fetch_orders(source: str) -> list[dict[str, Any]]:
+    return [{"id": i, "customer": i % 7, "amount": 20 + i} for i in range(50)]
 
-broker = InMemoryBroker(await_inplace=True)
 
 @broker.task
-@pipeline_task(output="raw_data")
-async def load_data(source: str) -> dict[str, Any]:
-    """Load raw data from a source."""
-    await asyncio.sleep(0.1)
-    return {"source": source, "values": [1, 2, 3, 4, 5]}
-
-@broker.task
-@pipeline_task(output="processed_data")
-async def process_data(raw_data: dict[str, Any]) -> dict[str, Any]:
-    """Process raw data by calculating statistics."""
-    await asyncio.sleep(0.2)
-    values = raw_data["values"]
-    return {
-        "source": raw_data["source"],
-        "count": len(values),
-        "sum": sum(values),
-        "mean": sum(values) / len(values),
-    }
-
-@broker.task
-@pipeline_task(output="result")
-async def generate_report(processed_data: dict[str, Any]) -> dict[str, Any]:
-    """Generate a final report from processed data."""
-    await asyncio.sleep(0.1)
-    return {
-        "report_id": "REPORT-001",
-        "source": processed_data["source"],
-        "statistics": {
-            "count": processed_data["count"],
-            "sum": processed_data["sum"],
-            "mean": processed_data["mean"],
-        },
-        "status": "completed",
-    }
+@pipeline_task(output="enriched_orders", inputs=["valid_orders", "customers"])
+async def join_customers(valid_orders, customers): ...
 ```
 
-Pipeline DAG structure:
+The full DAG, in 5 levels:
+
 ```
-load_data → process_data → generate_report
+source ─┬─ fetch_orders ── clean_orders ──┐
+        ├─ fetch_customers ───────────────┴─ join_customers ─┬─ revenue_report ─┬─ publish_dashboard ── dashboard
+        └─ fetch_products ── compute_prices ─────────────────│──────────────────┘
+                                                             └─ churn_model ─────┘
 ```
 
----
-
-### 2. Building the DAG (Without Execution)
+### 2. Building the DAG (without execution)
 
 ```python
-pipeline = DataflowPipeline.from_tasks(
-    broker,
-    [load_data, process_data, generate_report],
-)
-pipeline.pipeline_id = "data_processing_pipeline"
-
-# Build the DAG statically — no tasks are executed
+pipeline = DataflowPipeline.from_tasks(broker, TASKS)
 pipeline._build_dataflow_dag()
 dag = pipeline._dag
 ```
 
-> **Note**: `_build_dataflow_dag()` is an internal method that inspects the
-> `@pipeline_task` annotations and assembles the dependency graph in memory.
-> If you need a public API, use `DataflowRegistry` to build a DAG explicitly
-> (see the [Registry Discovery Example]({{ '/en/examples/registry-discovery/' | relative_url }})).
+> **Note**: `_build_dataflow_dag()` is internal. For a public API, build the
+> DAG with `DataflowRegistry` (see the
+> [Registry Discovery Example]({{ '/en/examples/registry-discovery/' | relative_url }})).
+
+### 3. Simulated runs
+
+`simulate_runs()` walks the levels in order. The tasks of a level run together
+for 1 to 3 seconds, then end `completed`, or `failed` 8 % of the time
+(`FAIL_RATE`). A task whose dependencies did not all complete is `skipped`.
+After a pause, the next run starts.
+
+```python
+async def run_task(node):
+    statuses[name] = "running"
+    await asyncio.sleep(rng.uniform(*TASK_SECONDS))
+    statuses[name] = "failed" if rng.random() < FAIL_RATE else "completed"
+```
+
+### 4. The live page
+
+```python
+preview = LiveDAGPreview(update_interval=0.5, status_source=lambda: dict(statuses))
+preview.dag = dag
+
+with ui.card():
+    progress = ui.linear_progress(value=0)
+    preview.render_mermaid()        # dataflow diagram, coloured by status
+with ui.card():
+    preview.render_table()          # one row per task, status badges
+with ui.card():
+    preview.render_critical_path()  # longest dependency chain
+with ui.card():
+    preview.render_parallel_groups()
+
+preview.start(dag)                  # refresh every 0.5 s from status_source
+```
+
+The viewer only redraws when a status changes. Click a task in the diagram
+to see its inputs, output and status.
 
 ---
 
-### 3. Mermaid Diagram Generation
-
-```python
-from taskiq_flow.visualization.mermaid import MermaidGenerator
-
-mermaid_gen = MermaidGenerator(dag)
-mermaid_code = mermaid_gen.to_mermaid_with_styling()
-# → flowchart LR / TD with colored nodes and arrows
-```
-
-`MermaidGenerator.to_mermaid_with_styling()` produces Mermaid.js flowchart
-code with CSS class definitions for input/process/output/decision node shapes.
-
----
-
-### 4. NiceGUI Application
-
-```python
-@ui.page("/")
-def dag_viewer_page() -> None:
-    """Main page showing the DAG visualization."""
-    ui.label("TaskIQ Flow DAG Visualization").style("font-size: 24px; font-weight: bold;")
-    ui.label("Data Processing Pipeline").style("font-size: 18px;")
-    ui.separator()
-
-    if dag_global is None:
-        ui.label("No DAG to display").style("color: red;")
-        return
-
-    viewer = view_dag(dag_global)  # Mermaid diagram + details table
-
-    ui.separator()
-    ui.label("DAG Statistics:").style("font-weight: bold;")
-    viewer.render_critical_path()
-    viewer.render_parallel_groups()
-
-ui.run(title="TaskIQ Flow DAG Viewer", port=8080)
-```
-
-`view_dag()` renders the Mermaid diagram (drawn by Mermaid.js in the browser)
-and a details table; clicking a node shows its inputs, output and status.
-
-### DAGViewer components
+## NiceGUI Components
 
 `taskiq_flow.integration.nicegui` (extra: `pip install "taskiq-flow[nicegui]"`)
 ships ready-made components; call them inside a `@ui.page`:
 
 | Component | What it renders |
 |-----------|-----------------|
-| `view_dag(dag, interactive=True)` | Mermaid diagram + details table (click a node for its details); returns the `DAGViewer` |
-| `DAGViewer(dag).render_mermaid()` | Mermaid diagram only |
+| `view_dag(dag, interactive=True)` | Diagram + details table in one call; returns the `DAGViewer` |
+| `DAGViewer(dag).render_mermaid()` | Dataflow diagram: short task names, data on the arrows, inputs and results as pills |
+| `DAGViewer.render_table()` | Task table with coloured status badges |
 | `DAGViewer.render_graph()` | Zoomable graph (ECharts), one column per level; `render_with_cytoscape()` is an alias |
 | `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Longest dependency chain / tasks runnable together |
-| `DAGViewer.set_status_data({"task": "running"})` | Colours nodes: pending, running, completed, failed, skipped |
+| `DAGViewer.set_status_data({"task": "running"})` | Colours tasks: pending, running, completed, failed, skipped |
 | `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Same view, refreshed on a timer from `status_source` (sync or async) |
-
-```python
-from taskiq_flow.integration.nicegui import LiveDAGPreview
-
-@ui.page("/live")
-def live() -> None:
-    preview = LiveDAGPreview(update_interval=2, status_source=get_statuses)
-    preview.start(dag)
-```
-
----
-
-## Expected Output
-
-**Console (DAG builder)**:
-```
-=== Taskiq-Flow NiceGUI DAG Visualization Demo ===
-
-DAG has 3 nodes and 2 edges
-Starting NiceGUI server...
-Open your browser to http://127.0.0.1:8080 to view the DAG
-
-Mermaid diagram code:
-flowchart LR
-    classDef input fill:#e1f5fe,stroke:#01579b,...
-    classDef process fill:#fff3e0,stroke:#e65100,...
-    classDef output fill:#e8f5e9,stroke:#1b5e20,...
-    load_data["load_data"]:::process
-    process_data["process_data"]:::process
-    generate_report["generate_report"]:::output
-    load_data --> process_data
-    process_data --> generate_report
-```
-
-**Browser at `http://127.0.0.1:8080`**:
-
-A full-page NiceGUI app showing the Mermaid diagram with colored nodes,
-alongside basic DAG statistics.
-
----
-
-## MermaidGenerator Reference
-
-| Method | Description |
-|--------|-------------|
-| `MermaidGenerator(dag)` | Create generator from a `DAG` instance |
-| `.to_mermaid(orientation="TB")` | Basic Mermaid flowchart (TB/BT/LR/RL) |
-| `.to_mermaid_with_styling(orientation="LR")` | Styled with color-coded classes per node type |
-| `.to_mermaid_interactive()` | HTML with click handlers (for web dashboards) |
-
-Orientation values:
-
-| Value | Direction |
-|-------|-----------|
-| `"TB"` | Top → Bottom (default) |
-| `"BT"` | Bottom → Top |
-| `"LR"` | Left → Right |
-| `"RL"` | Right → Left |
 
 ---
 
 ## Running the Demo
 
-### Prerequisites
-
 ```bash
 pip install "taskiq-flow[nicegui]"
-```
-
-### Option 1 — Build DAG and start NiceGUI
-
-```bash
 python examples/nicegui_dag_demo.py
 ```
 
-The script runs `asyncio.run(main())` which builds the DAG and generates the
-Mermaid diagram, then prints instructions for launching NiceGUI.
+The script builds the DAG, starts NiceGUI and opens `http://127.0.0.1:8080` in
+your browser. Stop it with Ctrl+C.
 
-### Option 2 — Launch NiceGUI directly
-
-```bash
-python -c "from examples.nicegui_dag_demo import run_nicegui_app; run_nicegui_app()"
+**Console**:
+```
+=== Taskiq-Flow NiceGUI DAG Visualization Demo ===
+DAG has 9 nodes and 9 edges
+Open http://127.0.0.1:8080 to watch the simulated runs
 ```
 
-> Opens `http://127.0.0.1:8080` in your default browser.
+**Browser**: the pipeline title with its size (9 tasks · 9 dependencies ·
+5 levels), then the run number and a progress bar above the diagram. Below
+them come the task table, the critical path and the parallel groups. Tasks
+turn blue while running, green when done, red on failure and yellow when
+skipped.
+
+Tune the simulation with `FAIL_RATE`, `TASK_SECONDS` and `PAUSE_BETWEEN_RUNS`
+at the top of the file.
 
 ---
 
 ## Key Points
 
-### NiceGUI + Taskiq-Flow Integration
+- **One DAG, many views**: the diagram, the table, the graph and the
+  statistics all come from the same `DAGViewer`.
+- **Live by polling**: `LiveDAGPreview` calls `status_source` on a timer.
+  Return `{task_name: status}` from anything: tracking storage, hooks, a cache.
+- **`ui.run()` must run under `if __name__ in {"__main__", "__mp_main__"}`**:
+  NiceGUI re-imports the script in its server process.
 
-| Component | Role |
-|-----------|------|
-| `DataflowPipeline` | Builds the DAG from task declarations |
-| `MermaidGenerator` | Converts DAG → Mermaid.js code |
-| `ui.markdown()` | Renders Mermaid diagram in NiceGUI |
-| `ui.run()` | Starts the ASGI web server on port 8080 |
-
-### Why Separate Builder and Server
-
-The example keeps the async pipeline builder (`main()`) separate from the
-NiceGUI app (`run_nicegui_app()`) because:
-- NiceGUI's `ui.run()` is a blocking call and cannot coexist with `asyncio.run()`
-- In production, generate Mermaid code at startup or on DAG change events
-- Consider using `ui.timer()` or pub/sub to refresh the diagram dynamically
-
-### Alternatives to NiceGUI for DAG Visualization
-
-| Tool | Use Case |
+| Tool | Use case |
 |------|----------|
 | `MermaidGenerator` | Static diagrams (docs, wikis, README) |
-| `DAGVisualizer` | NetworkX-based analysis, JSON/DOT/ Cytoscape exports |
-| `DAGViewer` (NiceGUI) | Diagram, details table, live status colours (`pip install "taskiq-flow[nicegui]"`) |
+| `DAGVisualizer` | NetworkX analysis, JSON/DOT/Cytoscape exports |
+| `DAGViewer` / `LiveDAGPreview` (NiceGUI) | Web pages with live status colours |
 
 ---
 
@@ -290,4 +187,4 @@ After this example:
 
 ---
 
-*This example shows how to combine Taskiq-Flow with NiceGUI for interactive pipeline visualization.*
+*This example shows how to combine Taskiq-Flow with NiceGUI for a live pipeline view.*
