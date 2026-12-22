@@ -163,6 +163,7 @@ class RedisStorageAdapter(BaseStorageAdapter):
                     ttl = await self._redis.ttl(key_str)
                     if ttl == -1:
                         await self._redis.expire(key_str, ttl_seconds)
+                        removed += 1
                 if cursor == 0:
                     break
             return removed

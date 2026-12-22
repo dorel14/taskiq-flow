@@ -156,18 +156,13 @@ class PipelineAuthorization:
             permission: Permission requise
 
         Returns:
-            Liste des identifiants de pipeline
+            Liste des identifiants de pipeline (``["*"]`` = tous les pipelines)
 
         """
-        user_roles = user_context.get("roles", [])
-        allowed = []
-
-        for pipeline_id, acl in self.acls.items():
-            allowed_roles = acl.get(permission.value, [])
-            if any(role in allowed_roles for role in user_roles):
-                allowed.append(pipeline_id)
-
-        return allowed
+        # Same rules as can(): pipeline wildcard and roles from the "*" ACL
+        if "*" in user_context.get("pipelines", []):
+            return ["*"]
+        return [p for p in self.acls if self.can(p, permission, user_context)]
 
     def remove_acl(self, pipeline_id: str) -> None:
         """
