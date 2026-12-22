@@ -128,6 +128,8 @@ class ExecutionEngine:
         resource_profiles: dict[str, Any] | None = None,
         adaptive_parallelism: bool = False,
         scheduling: str = "waves",
+        default_retries: int | None = None,
+        default_timeout: float | None = None,
     ) -> None:
         """
         Initialize the execution engine.
@@ -148,8 +150,19 @@ class ExecutionEngine:
             scheduling: "waves" (default) runs ready tasks batch by batch, each
                 batch awaited in full; "eager" starts a task as soon as its
                 dependencies complete (lower latency, same error semantics).
+            default_retries: Retries for tasks whose ``@pipeline_task`` sets none
+                (their ``retries`` is 0); a task's own value always wins.
+            default_timeout: Seconds allowed for each attempt of every task
+                (None = no limit). A timed-out attempt fails with TimeoutError
+                and is retried like any other failure.
 
         """
+        if default_retries is not None and default_retries < 0:
+            raise ValueError(f"default_retries must be >= 0, got {default_retries}")
+        if default_timeout is not None and default_timeout <= 0:
+            raise ValueError(f"default_timeout must be > 0, got {default_timeout}")
+        self.default_retries = default_retries
+        self.default_timeout = default_timeout
         self.broker = broker
         self.dag = dag
         self.fail_fast = fail_fast
@@ -549,7 +562,7 @@ class ExecutionEngine:
         # Get task metadata
         metadata = self._get_task_metadata(task)
         output_name = metadata.get("output", task.task_name)
-        retries = metadata.get("retries", 0)
+        retries = metadata.get("retries", 0) or self.default_retries or 0
 
         # Prepare inputs
         inputs = self._prepare_inputs(task_node)
@@ -572,12 +585,13 @@ class ExecutionEngine:
             try:
                 execution.attempts = attempt + 1
 
-                # Create kicker and execute
-                result = await self._execute_task_step(
-                    task,
-                    inputs,
-                    task_node,
-                )
+                # Create kicker and execute (timeout None = no limit)
+                async with asyncio.timeout(self.default_timeout):
+                    result = await self._execute_task_step(
+                        task,
+                        inputs,
+                        task_node,
+                    )
 
                 duration = time.time() - start_time
 

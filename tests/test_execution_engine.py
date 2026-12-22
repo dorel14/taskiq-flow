@@ -249,6 +249,59 @@ def test_fail_fast_error_names_the_failed_task() -> None:
     assert state.state.value == "failed"
 
 
+class TestPipelineDefaults:
+    """with_options(retries=, timeout=) reach the engine as defaults."""
+
+    @pytest.mark.asyncio
+    async def test_default_retries_apply_to_tasks_without_their_own(self) -> None:
+        """A task without its own retries uses the pipeline default."""
+        broker = InMemoryBroker()
+        dag = _single_task_dag(broker, retry_jitter=False)
+        engine, _, calls = _engine_with_fake_time(dag, broker, fail_times=2)
+        engine.default_retries = 2
+
+        assert (await engine.execute({"x": 1}))["out"] == "ok"
+        assert len(calls) == 3
+
+    @pytest.mark.asyncio
+    async def test_task_retries_win_over_default(self) -> None:
+        """A task's own retries count is kept over the pipeline default."""
+        broker = InMemoryBroker()
+        dag = _single_task_dag(broker, retries=1, retry_jitter=False)
+        engine, _, calls = _engine_with_fake_time(dag, broker, fail_times=5)
+        engine.default_retries = 4
+
+        with pytest.raises(Exception, match="flaky: transient"):
+            await engine.execute({"x": 1})
+        assert len(calls) == 2
+
+    @pytest.mark.asyncio
+    async def test_timeout_fails_a_slow_attempt(self) -> None:
+        """An attempt longer than the timeout fails with TimeoutError."""
+        broker = InMemoryBroker()
+        dag = _single_task_dag(broker)
+        engine = ExecutionEngine(broker, dag, default_timeout=0.05)
+
+        async def slow_step(task: Any, inputs: dict[str, Any], node: DAGNode) -> Any:
+            await asyncio.sleep(5)
+
+        engine._execute_task_step = slow_step  # type: ignore[method-assign,assignment]
+
+        with pytest.raises(Exception, match="failed"):
+            await engine.execute({"x": 1})
+        (state,) = engine.task_states.values()
+        assert isinstance(state.error, TimeoutError)
+
+    def test_invalid_defaults_are_rejected(self) -> None:
+        """Negative retries and non-positive timeouts are refused."""
+        broker = InMemoryBroker()
+        dag = _single_task_dag(broker)
+        with pytest.raises(ValueError, match="default_retries"):
+            ExecutionEngine(broker, dag, default_retries=-1)
+        with pytest.raises(ValueError, match="default_timeout"):
+            ExecutionEngine(broker, dag, default_timeout=0)
+
+
 class TestExperimentalWarnings:
     """P2: not-yet-wired features warn instead of silently doing nothing."""
 

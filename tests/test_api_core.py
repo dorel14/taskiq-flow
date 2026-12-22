@@ -53,8 +53,14 @@ def test_wildcard_acl_applies_to_every_pipeline() -> None:
 
 
 def test_dead_pipeline_options_warn() -> None:
-    """with_options(retries=, timeout=) had no effect without telling anyone."""
-    from taskiq_flow import DataflowPipeline  # noqa: PLC0415
+    """Plain Pipeline ignores with_options(retries=, timeout=) and says so."""
+    import warnings  # noqa: PLC0415
+
+    from taskiq_flow import DataflowPipeline, Pipeline  # noqa: PLC0415
 
     with pytest.warns(DeprecationWarning, match="timeout"):
-        DataflowPipeline(InMemoryBroker()).with_options(timeout=30)
+        Pipeline(InMemoryBroker()).with_options(timeout=30)
+    # DataflowPipeline enforces them: no warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        DataflowPipeline(InMemoryBroker()).with_options(retries=2, timeout=30)
