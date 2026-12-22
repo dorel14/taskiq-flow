@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Surveillance en temps réel avec PipelineTrackingManager**
 
-> **Version** : {VERSION} | **Fichier** : `examples/tracking_demo.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/tracking_demo.py`
 
 ---
 

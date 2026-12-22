@@ -1,6 +1,6 @@
 # Migration Guide
 
-> **Version**: {VERSION} | **From**: v0.4.5 | **To**: v1.0.2
+> **Version**: {{ site.version }} | **From**: v0.4.5 | **To**: v1.0.2
 > **Related**: [Changelog]({{ '/CHANGELOG/' | relative_url }}), [API Reference]({{ '/api/core/' | relative_url }})
 
 ---

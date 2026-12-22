@@ -6,7 +6,7 @@ nav_order: 24
 
 **Streaming d'événements en temps réel pour tableaux de bord et monitoring**
 
-> **Version** : {VERSION} | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide API]({{ '/fr/guides/api/' | relative_url }})
+> **Version** : {{ site.version }} | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide API]({{ '/fr/guides/api/' | relative_url }})
 
 ---
 

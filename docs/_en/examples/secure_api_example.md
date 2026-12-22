@@ -8,7 +8,7 @@ color_scheme: dark
 
 **API security with authentication, rate limiting, and audit logging**
 
-> **Version**: {VERSION} | **File**: `examples/secure_api_example.py`
+> **Version**: {{ site.version }} | **File**: `examples/secure_api_example.py`
 
 ---
 
@@ -101,7 +101,7 @@ config = TaskiqFlowConfig(
 from fastapi import FastAPI
 from taskiq_flow import create_visualization_api
 
-app = FastAPI(title="Secure Taskiq-Flow API", version="{VERSION}")
+app = FastAPI(title="Secure Taskiq-Flow API", version="1.0.0")
 viz_api = create_visualization_api(broker, app, config=config)
 viz_api.add_pipeline("secure_demo_pipeline", pipeline)
 ```

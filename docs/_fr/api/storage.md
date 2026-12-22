@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Couche de persistance centralisée — adaptateurs, factory et StorageMiddleware**
 
-> **Version** : {VERSION} | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
+> **Version** : {{ site.version }} | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
 
 ---
 

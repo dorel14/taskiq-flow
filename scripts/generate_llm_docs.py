@@ -2,12 +2,17 @@ import logging
 import re
 from pathlib import Path
 
+import tomllib
+
 # Configuration
 DOCS_DIR = Path("docs")
 EXAMPLES_DIR = Path("examples")
 OUTPUT_INDEX = Path("llms.txt")
 OUTPUT_FULL = Path("llms-full.txt")
 BASE_URL = "https://dorel14.github.io/taskiq-flow"
+VERSION = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"][
+    "version"
+]
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger()
@@ -17,7 +22,8 @@ def clean_jekyll_markdown(content: str) -> str:
     """Nettoie le contenu Markdown en supprimant les éléments spécifiques à Jekyll."""
     # 1. Supprimer le front-matter YAML (entre les deux ---)
     content = re.sub(r"^---\s*\n.*?\n---\s*\n", "", content, flags=re.DOTALL)
-    # 2. Supprimer les tags Liquid Jekyll {% ... %}
+    # 2. Remplacer la version du site, puis supprimer les tags Liquid {% ... %}
+    content = content.replace("{{ site.version }}", VERSION)
     content = re.sub(r"\{%.*?%\}", "", content)
     # 3. Supprimer les attributs de classe kramdown {: .note }
     content = re.sub(r"\{:.*?\}", "", content)
@@ -73,8 +79,8 @@ def generate() -> None:
                 )
 
     # --- ÉCRITURE ---
-    OUTPUT_INDEX.write_text("\n".join(index_md), encoding="utf-8")
-    OUTPUT_FULL.write_text("\n".join(full_md), encoding="utf-8")
+    OUTPUT_INDEX.write_text("\n".join(index_md) + "\n", encoding="utf-8")
+    OUTPUT_FULL.write_text("\n".join(full_md) + "\n", encoding="utf-8")
     logger.info(f"Fichiers {OUTPUT_INDEX} et {OUTPUT_FULL} générés avec succès.")
 
 

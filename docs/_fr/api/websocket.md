@@ -8,7 +8,7 @@ color_scheme: dark
 
 **HookManager, pont WebSocket, et transport d'événements temps réel via FastAPI**
 
-> **Version** : {VERSION} | **Module** : `taskiq_flow.hooks`, `taskiq_flow.integration.websocket`
+> **Version** : {{ site.version }} | **Module** : `taskiq_flow.hooks`, `taskiq_flow.integration.websocket`
 
 ---
 

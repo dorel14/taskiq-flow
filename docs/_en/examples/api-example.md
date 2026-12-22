@@ -8,7 +8,7 @@ color_scheme: dark
 
 **FastAPI integration for remote pipeline management**
 
-> **Version**: {VERSION} | **File**: `examples/api_example.py`
+> **Version**: {{ site.version }} | **File**: `examples/api_example.py`
 
 ---
 

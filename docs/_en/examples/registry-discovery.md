@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Manual DataflowRegistry construction, DAG inspection, and low-level execution**
 
-> **Version**: {VERSION} | **File**: `examples/registry_discovery_example.py`
+> **Version**: {{ site.version }} | **File**: `examples/registry_discovery_example.py`
 
 ---
 

@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Parallélisme dynamique basé sur CPU/mémoire**
 
-> **Version** : {VERSION} | **Fichier** : `examples/resource_aware_demo.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/resource_aware_demo.py`
 
 ---
 

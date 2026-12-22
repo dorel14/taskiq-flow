@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Retry middleware and error handling modes**
 
-> **Version**: {VERSION} | **File**: `examples/retry_demo.py`
+> **Version**: {{ site.version }} | **File**: `examples/retry_demo.py`
 
 ---
 

@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Mise en cache avec sémantiques Dogpile (anti-stampede)**
 
-> **Version** : {VERSION} | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
+> **Version** : {{ site.version }} | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
 
 ---
 

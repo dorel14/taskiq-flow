@@ -7,7 +7,7 @@ nav_order: 29
 
 **Construire des pipelines complexes et parallèles grâce à l'orchestration basée sur les données**
 
-> **Version** : {VERSION} | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Concepts Fondamentaux]({{ '/fr/guides/core-concepts/' | relative_url }})
+> **Version** : {{ site.version }} | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Concepts Fondamentaux]({{ '/fr/guides/core-concepts/' | relative_url }})
 
 ---
 
