@@ -9,7 +9,7 @@ Version: 1.2.0
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
@@ -139,12 +139,12 @@ class JWTAuthProvider(AuthProvider):
         to_encode: dict[str, Any] = {
             "sub": subject,
             "roles": roles,
-            "iat": datetime.now(timezone.utc),
+            "iat": datetime.now(UTC),
         }
         if expires_delta:
-            expire = datetime.now(timezone.utc) + expires_delta
+            expire = datetime.now(UTC) + expires_delta
         else:
-            expire = datetime.now(timezone.utc) + timedelta(hours=24)
+            expire = datetime.now(UTC) + timedelta(hours=24)
         to_encode["exp"] = expire
         return jwt.encode(to_encode, self.secret, algorithm=self.algorithm)
 

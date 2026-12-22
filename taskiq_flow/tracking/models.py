@@ -9,7 +9,7 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -97,7 +97,7 @@ class PipelineStatusInfo(BaseModel):
     status: PipelineStatus
     total_steps: int
     current_step: int = 0
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     started_at: datetime | None = None
     finished_at: datetime | None = None
     result: Any = None

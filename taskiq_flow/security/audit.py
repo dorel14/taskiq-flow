@@ -16,7 +16,7 @@ Version: 1.2.0
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
@@ -61,7 +61,7 @@ class AuditLogger:
                 "action": action,
                 "pipeline_id": pipeline_id,
                 "success": success,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "ip": ip,
                 "details": details or {},
             },
@@ -92,7 +92,7 @@ class AuditLogger:
                 "user_id": user_id,
                 "method": method,
                 "success": success,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "ip": ip,
                 "details": details or {},
             },
@@ -121,7 +121,7 @@ class AuditLogger:
                 "user": user.get("sub") or user.get("key"),
                 "action": action,
                 "pipeline_id": pipeline_id,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "details": details or {},
             },
         )
@@ -149,7 +149,7 @@ class AuditLogger:
             extra={
                 "event_type": event_type,
                 "severity": severity,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "details": details or {},
             },
         )

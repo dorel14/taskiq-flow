@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
@@ -45,7 +45,7 @@ class StorageEntry:
     ) -> None:
         self.key = key
         self.value = value
-        self.created_at = created_at or datetime.now(timezone.utc)
+        self.created_at = created_at or datetime.now(UTC)
         self.expires_at = expires_at
         self.metadata = metadata or {}
 
@@ -59,7 +59,7 @@ class StorageEntry:
         """
         if self.expires_at is None:
             return False
-        return datetime.now(timezone.utc) > self.expires_at
+        return datetime.now(UTC) > self.expires_at
 
     def remaining_ttl(self) -> float | None:
         """
@@ -71,7 +71,7 @@ class StorageEntry:
         """
         if self.expires_at is None:
             return None
-        delta = (self.expires_at - datetime.now(timezone.utc)).total_seconds()
+        delta = (self.expires_at - datetime.now(UTC)).total_seconds()
         return max(0.0, delta)
 
 

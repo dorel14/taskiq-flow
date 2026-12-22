@@ -1,8 +1,7 @@
 import logging
 import re
-from pathlib import Path
-
 import tomllib
+from pathlib import Path
 
 # Configuration
 DOCS_DIR = Path("docs")

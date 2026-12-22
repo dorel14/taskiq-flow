@@ -10,7 +10,7 @@ Version: 1.0.2
 
 import asyncio
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from taskiq_flow.tracking.models import (
@@ -62,14 +62,14 @@ class InMemoryPipelineStorage(PipelineStorage):
         async with self._lock:
             if pipeline_id in self._pipelines:
                 self._pipelines[pipeline_id].status = PipelineStatus.RUNNING
-                self._pipelines[pipeline_id].started_at = datetime.now(timezone.utc)
+                self._pipelines[pipeline_id].started_at = datetime.now(UTC)
 
     async def complete_pipeline(self, pipeline_id: str, result: Any) -> None:
         """Mark pipeline as completed with result."""
         async with self._lock:
             if pipeline_id in self._pipelines:
                 self._pipelines[pipeline_id].status = PipelineStatus.COMPLETED
-                self._pipelines[pipeline_id].finished_at = datetime.now(timezone.utc)
+                self._pipelines[pipeline_id].finished_at = datetime.now(UTC)
                 self._pipelines[pipeline_id].result = result
 
     async def fail_pipeline(self, pipeline_id: str, error: str) -> None:
@@ -77,7 +77,7 @@ class InMemoryPipelineStorage(PipelineStorage):
         async with self._lock:
             if pipeline_id in self._pipelines:
                 self._pipelines[pipeline_id].status = PipelineStatus.FAILED
-                self._pipelines[pipeline_id].finished_at = datetime.now(timezone.utc)
+                self._pipelines[pipeline_id].finished_at = datetime.now(UTC)
                 self._pipelines[pipeline_id].error = error
 
     async def start_step(
@@ -94,7 +94,7 @@ class InMemoryPipelineStorage(PipelineStorage):
             ):
                 step = self._pipelines[pipeline_id].steps[step_index]
                 step.status = StepStatus.RUNNING
-                step.started_at = datetime.now(timezone.utc)
+                step.started_at = datetime.now(UTC)
                 step.task_id = task_id
                 step.task_name = task_name
 
@@ -106,7 +106,7 @@ class InMemoryPipelineStorage(PipelineStorage):
             ):
                 step = self._pipelines[pipeline_id].steps[step_index]
                 step.status = StepStatus.COMPLETED
-                step.finished_at = datetime.now(timezone.utc)
+                step.finished_at = datetime.now(UTC)
 
     async def fail_step(self, pipeline_id: str, step_index: int, error: str) -> None:
         """Mark a step as failed."""
@@ -116,7 +116,7 @@ class InMemoryPipelineStorage(PipelineStorage):
             ):
                 step = self._pipelines[pipeline_id].steps[step_index]
                 step.status = StepStatus.FAILED
-                step.finished_at = datetime.now(timezone.utc)
+                step.finished_at = datetime.now(UTC)
                 step.error = error
 
     async def get_pipeline_status(self, pipeline_id: str) -> PipelineStatusInfo | None:
@@ -138,7 +138,7 @@ class InMemoryPipelineStorage(PipelineStorage):
     async def cleanup_old(self, ttl_seconds: int = 3600) -> int:
         """Clean up old pipeline data."""
         async with self._lock:
-            cutoff = datetime.now(timezone.utc) - timedelta(seconds=ttl_seconds)
+            cutoff = datetime.now(UTC) - timedelta(seconds=ttl_seconds)
             to_remove = [
                 pid
                 for pid, pipeline in self._pipelines.items()

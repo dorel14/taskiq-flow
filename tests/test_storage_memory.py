@@ -6,7 +6,7 @@ functionality including CRUD operations, TTL, and cleanup.
 """
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -241,7 +241,7 @@ class TestStorageEntry:
 
     def test_create_entry(self) -> None:
         """Test creating a storage entry."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         entry = StorageEntry(key="test", value="data", created_at=now)
         assert entry.key == "test"
         assert entry.value == "data"
@@ -251,7 +251,7 @@ class TestStorageEntry:
 
     def test_create_entry_with_expiry(self) -> None:
         """Test creating a storage entry with expiry."""
-        expires = datetime.now(timezone.utc) + timedelta(seconds=3600)
+        expires = datetime.now(UTC) + timedelta(seconds=3600)
         entry = StorageEntry(
             key="test",
             value="data",
@@ -268,13 +268,13 @@ class TestStorageEntry:
 
     def test_entry_expired(self) -> None:
         """Test that expired entry is detected."""
-        past = datetime.now(timezone.utc) - timedelta(seconds=1)
+        past = datetime.now(UTC) - timedelta(seconds=1)
         entry = StorageEntry(key="test", value="data", expires_at=past)
         assert entry.is_expired() is True
 
     def test_remaining_ttl(self) -> None:
         """Test remaining TTL calculation."""
-        future = datetime.now(timezone.utc) + timedelta(seconds=100)
+        future = datetime.now(UTC) + timedelta(seconds=100)
         entry = StorageEntry(key="test", value="data", expires_at=future)
         remaining = entry.remaining_ttl()
         assert remaining is not None

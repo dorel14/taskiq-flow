@@ -2,7 +2,7 @@
 name = "taskiq-flow"
 description = "Taskiq flow for task chaining."
 readme = "README.md"
-requires-python = ">=3.10,<4"
+requires-python = ">=3.11,<4"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "David Orel", email = "d.orel@free.fr" }]
@@ -15,7 +15,6 @@ classifiers = [
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -234,7 +233,8 @@ lint.ignore = [
                "D106",
                "SLF001",
                "COM812",
-               "C901"
+               "C901",
+               "UP042", # StrEnum changes str()/format() of existing (str, Enum) values
                ]
 
 [tool.ruff.lint.flake8-bugbear]
