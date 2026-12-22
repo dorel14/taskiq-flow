@@ -204,15 +204,17 @@ class DAGViewer:
         style = STATUS_STYLES.get(key, STATUS_STYLES["pending"])
         return style.split(",")[0].removeprefix("fill:")
 
-    def render_with_cytoscape(self) -> Any:
+    def render_graph(self) -> Any:
         """
-        Render a zoomable, draggable graph of the DAG.
+        Render a zoomable, draggable graph of the DAG, one column per level.
 
-        Drawn with ECharts (bundled with NiceGUI) from the Cytoscape.js data of
-        :meth:`DAGVisualizer.to_cytoscape_json`; Cytoscape.js itself is not
-        shipped with NiceGUI.
+        Drawn with ECharts, which NiceGUI bundles.
         """
         return ui.echart(self.graph_options()).classes("w-full h-96")
+
+    def render_with_cytoscape(self) -> Any:
+        """Alias of :meth:`render_graph` (the graph is drawn with ECharts)."""
+        return self.render_graph()
 
     def render_critical_path(self) -> Any:
         """Render the longest dependency chain of the DAG."""

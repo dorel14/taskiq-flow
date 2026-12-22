@@ -162,7 +162,7 @@ fournit des composants prêts à l'emploi, à appeler dans une `@ui.page` :
 |-----------|------------------|
 | `view_dag(dag, interactive=True)` | Diagramme Mermaid + tableau de détails (clic sur un nœud pour ses détails) ; renvoie le `DAGViewer` |
 | `DAGViewer(dag).render_mermaid()` | Diagramme Mermaid seul |
-| `DAGViewer.render_with_cytoscape()` | Graphe zoomable (ECharts), une colonne par niveau |
+| `DAGViewer.render_graph()` | Graphe zoomable (ECharts), une colonne par niveau ; `render_with_cytoscape()` en est un alias |
 | `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Plus longue chaîne de dépendances / tâches exécutables ensemble |
 | `DAGViewer.set_status_data({"tache": "running"})` | Colore les nœuds : pending, running, completed, failed, skipped |
 | `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Même vue, rafraîchie par un timer depuis `status_source` (sync ou async) |

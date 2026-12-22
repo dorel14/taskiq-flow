@@ -158,7 +158,7 @@ ships ready-made components; call them inside a `@ui.page`:
 |-----------|-----------------|
 | `view_dag(dag, interactive=True)` | Mermaid diagram + details table (click a node for its details); returns the `DAGViewer` |
 | `DAGViewer(dag).render_mermaid()` | Mermaid diagram only |
-| `DAGViewer.render_with_cytoscape()` | Zoomable graph (ECharts), one column per level |
+| `DAGViewer.render_graph()` | Zoomable graph (ECharts), one column per level; `render_with_cytoscape()` is an alias |
 | `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Longest dependency chain / tasks runnable together |
 | `DAGViewer.set_status_data({"task": "running"})` | Colours nodes: pending, running, completed, failed, skipped |
 | `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Same view, refreshed on a timer from `status_source` (sync or async) |

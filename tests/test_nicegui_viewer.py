@@ -112,7 +112,8 @@ async def test_viewer_renders_in_a_page() -> None:
 
     def root() -> None:
         viewer = view_dag(dag)
-        viewer.render_with_cytoscape()
+        viewer.render_graph()
+        viewer.render_with_cytoscape()  # alias, same graph
         viewer.render_critical_path()
         viewer.render_parallel_groups()
 
@@ -122,7 +123,7 @@ async def test_viewer_renders_in_a_page() -> None:
         await user.should_see("Level 1: clean, stats")
         assert len(user.find(ui.mermaid).elements) == 1
         assert len(user.find(ui.table).elements) == 1
-        assert len(user.find(ui.echart).elements) == 1
+        assert len(user.find(ui.echart).elements) == 2
 
 
 @pytest.mark.asyncio
