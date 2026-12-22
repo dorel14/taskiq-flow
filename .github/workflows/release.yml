@@ -12,6 +12,8 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Must match the environment of the PyPI trusted publisher
+    environment: pypi
     permissions:
       contents: write
       id-token: write
@@ -59,6 +61,8 @@ jobs:
         if: steps.release.outputs.released == 'true'
         run: semantic-release publish
 
+      # Trusted publishing: PyPI accepts an OIDC token from this workflow
+      # (id-token: write above); no long-lived API token is stored.
       - name: Publish to PyPI
         if: steps.release.outputs.released == 'true'
-        run: uv publish --token "${{ secrets.PYPI_TOKEN }}"
+        run: uv publish --trusted-publishing always
