@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- version list -->
 
+## v1.3.1 (2026-12-22)
+
+### Bug Fixes
+
+- **deps**: Declare psutil, imported by the execution engine
+  ([`2de12f0`](https://github.com/dorel14/taskiq-flow/commit/2de12f017a28df7ecf8f29a4e68b84893122c644))
+
+### Build System
+
+- Relock after merging develop
+  ([`5189a55`](https://github.com/dorel14/taskiq-flow/commit/5189a554b61dc4ed9d907a4e79a34b9b9f605b13))
+
+### Continuous Integration
+
+- **test**: Run macOS tests nightly instead of on every pull request
+  ([`d04eedf`](https://github.com/dorel14/taskiq-flow/commit/d04eedfc4ebe4670e21f0f34bc19cf0b96552f4d))
+
+### Documentation
+
+- Auto-update llms context files
+  ([`29aa34e`](https://github.com/dorel14/taskiq-flow/commit/29aa34e256ed4bcfff3017cac57fe80e797d80bb))
+
+
 ## v1.3.0 (2026-12-22)
 
 
