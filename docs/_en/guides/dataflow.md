@@ -7,7 +7,7 @@ nav_order: 29
 
 **Build complex, parallel pipelines using data-driven DAG orchestration**
 
-> **Version**: {VERSION} | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Core Concepts]({{ '/en/guides/core-concepts/' | relative_url }})
+> **Version**: {{ site.version }} | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Core Concepts]({{ '/en/guides/core-concepts/' | relative_url }})
 
 ---
 
@@ -265,10 +265,9 @@ ready = dag.get_ready_tasks(completed={node_a})
 
 # Visualize DAG (requires networkx)
 from taskiq_flow.visualization import DAGVisualizer
-viz = DAGVisualizer(dag)
-print(viz.to_json())
-print(viz.to_graphviz())
-print(viz.visualize_ascii())
+print(DAGVisualizer.to_json(dag))
+print(DAGVisualizer.to_dot(dag))
+DAGVisualizer.print_ascii(dag)
 ```
 
 ### 4.3. Detecting Critical Path & Parallel Groups
@@ -276,14 +275,13 @@ print(viz.visualize_ascii())
 ```python
 from taskiq_flow.visualization import DAGVisualizer
 
-viz = DAGVisualizer(dag)
 
 # Critical path = longest execution chain
-critical = viz.detect_critical_path()
+critical = DAGVisualizer.detect_critical_path(dag)
 print(f"Critical path: {' → '.join(critical)}")
 
 # Groups of tasks that can run in parallel
-groups = viz.find_parallelizable_groups()
+groups = DAGVisualizer.find_parallelizable_groups(dag)
 for i, group in enumerate(groups):
     print(f"Parallel group {i}: {group}")
 ```
@@ -568,17 +566,16 @@ dot = pipeline.visualize_dot()
 ```python
 from taskiq_flow.visualization import DAGVisualizer
 
-viz = DAGVisualizer(dag)
 
 # Export formats
-viz.to_json()           # JSON for frontend
-viz.to_cytoscape_json() # Cytoscape.js format
-viz.to_graphviz()       # DOT format
-viz.visualize_ascii()   # ASCII art
+DAGVisualizer.to_json(dag)           # JSON for frontend
+DAGVisualizer.to_cytoscape_json(dag) # Cytoscape.js format
+DAGVisualizer.to_dot(dag)       # DOT format
+DAGVisualizer.print_ascii(dag)   # ASCII art
 
 # Analysis
-viz.detect_critical_path()      # Longest execution path
-viz.find_parallelizable_groups()  # Tasks that can run in parallel
+DAGVisualizer.detect_critical_path(dag)      # Longest execution path
+DAGVisualizer.find_parallelizable_groups(dag)  # Tasks that can run in parallel
 ```
 
 ### 10.3. Mermaid Diagrams

@@ -9,7 +9,11 @@ Auteur: SoniqueBay Team
 Version: 1.2.0
 """
 
+# Stamped by semantic-release on each release (see pyproject.toml).
+__version__ = "1.2.2"
+
 import contextlib
+from typing import TYPE_CHECKING, Any
 
 from taskiq_flow.exceptions import AbortPipeline, PipelineError
 from taskiq_flow.middleware import PipelineMiddleware, TransportMiddleware
@@ -29,8 +33,22 @@ with contextlib.suppress(ImportError):
 with contextlib.suppress(ImportError):
     from taskiq_flow.hooks import HookManager
 
-with contextlib.suppress(ImportError):
+if TYPE_CHECKING:
     from taskiq_flow.scheduling import PipelineScheduler
+
+
+def __getattr__(name: str) -> Any:
+    # Scheduling pulls APScheduler/SQLAlchemy (slow import): load on first use.
+    if name == "PipelineScheduler":
+        try:
+            from taskiq_flow.scheduling import (  # noqa: PLC0415
+                PipelineScheduler,
+            )
+        except ImportError as exc:
+            raise AttributeError(name) from exc
+        return PipelineScheduler
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Dataflow exports
 with contextlib.suppress(ImportError):

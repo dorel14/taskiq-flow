@@ -1,7 +1,7 @@
 """
 Adaptateur de cache en mémoire avec support Dogpile.
 
-Fournit un cache thread-safe avec support TTL, verrouillage
+Fournit un cache asyncio-safe avec support TTL, verrouillage
 pour éviter les stampedes, et statistiques d'accès.
 
 Attributes:
@@ -15,8 +15,8 @@ Version: 1.2.0
 
 """
 
+import asyncio
 import inspect
-import threading
 import time as _time
 from collections.abc import Callable
 from typing import Any
@@ -28,23 +28,38 @@ class InMemoryCacheAdapter(BaseCacheAdapter):
     """
     Adaptateur de cache en mémoire avec sémantiques Dogpile.
 
-    Fournit un cache thread-safe avec support TTL, verrouillage
+    Fournit un cache asyncio-safe avec support TTL, verrouillage
     pour éviter les stampedes, et statistiques d'accès.
+
+    Les verrous sont des ``asyncio.Lock`` : un ``threading.Lock`` tenu
+    pendant un ``await`` bloquerait toute la boucle d'événements.
     """
 
     def __init__(self) -> None:
         self._cache: dict[str, dict[str, Any]] = {}
-        self._locks: dict[str, threading.Lock] = {}
-        self._lock_creation = threading.Lock()
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._lock_users: dict[str, int] = {}
         self._hits = 0
         self._misses = 0
 
-    def _get_lock(self, key: str) -> threading.Lock:
-        """Obtient ou crée un verrou pour une clé donnée."""
-        with self._lock_creation:
-            if key not in self._locks:
-                self._locks[key] = threading.Lock()
-            return self._locks[key]
+    def _acquire_lock_ref(self, key: str) -> asyncio.Lock:
+        """Obtient (ou crée) le verrou d'une clé et compte son utilisateur."""
+        # Pas d'await ici : opération atomique vis-à-vis de la boucle asyncio.
+        lock = self._locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._locks[key] = lock
+        self._lock_users[key] = self._lock_users.get(key, 0) + 1
+        return lock
+
+    def _release_lock_ref(self, key: str) -> None:
+        """Libère la référence au verrou et le supprime s'il n'est plus utilisé."""
+        remaining = self._lock_users.get(key, 1) - 1
+        if remaining <= 0:
+            self._lock_users.pop(key, None)
+            self._locks.pop(key, None)
+        else:
+            self._lock_users[key] = remaining
 
     def _is_expired(self, entry: dict[str, Any]) -> bool:
         """Vérifie si une entrée a expiré."""
@@ -78,28 +93,31 @@ class InMemoryCacheAdapter(BaseCacheAdapter):
             self._hits += 1
             return entry["value"]
 
-        lock = self._get_lock(key)
-        with lock:
-            # Double-check after acquiring lock
-            entry = self._cache.get(key)
-            if entry and not self._is_expired(entry):
-                self._hits += 1
-                return entry["value"]
+        lock = self._acquire_lock_ref(key)
+        try:
+            async with lock:
+                # Double-check after acquiring lock
+                entry = self._cache.get(key)
+                if entry and not self._is_expired(entry):
+                    self._hits += 1
+                    return entry["value"]
 
-            # Create the value
-            value = creator()
-            if inspect.iscoroutine(value):
-                # Handle async creators
-                value = await value
+                # Create the value
+                value = creator()
+                if inspect.iscoroutine(value):
+                    # Handle async creators
+                    value = await value
 
-            self._cache[key] = {
-                "value": value,
-                "expire_at": (
-                    _time.monotonic() + ttl_seconds if ttl_seconds > 0 else None
-                ),
-            }
-            self._misses += 1
-            return value
+                self._cache[key] = {
+                    "value": value,
+                    "expire_at": (
+                        _time.monotonic() + ttl_seconds if ttl_seconds > 0 else None
+                    ),
+                }
+                self._misses += 1
+                return value
+        finally:
+            self._release_lock_ref(key)
 
     async def get(self, key: str) -> Any | None:
         """

@@ -9,6 +9,7 @@ Version: 1.0.2
 """
 
 import ast
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,97 @@ import pydantic
 from taskiq import AsyncBroker, TaskiqResult
 
 from taskiq_flow.abc import AbstractStep
+
+logger = logging.getLogger(__name__)
+
+#: Longest condition expression accepted (guards parser memory and CPU).
+MAX_CONDITION_LENGTH = 1000
+
+#: Largest integer literal allowed in a multiplication (``"a" * 10**9``-style
+#: blow-ups). ``**`` is never allowed and at most one ``*`` per expression.
+MAX_MULTIPLIER = 10_000
+
+
+#: AST node types a condition may contain (no ``**``: unbounded computation).
+_ALLOWED_NODES = frozenset(
+    {
+        ast.Expression,
+        ast.UnaryOp,
+        ast.BinOp,
+        ast.Compare,
+        ast.Name,
+        ast.Constant,
+        ast.Call,
+        ast.Subscript,
+        ast.Index,
+        ast.Attribute,
+        ast.Load,
+        ast.Eq,
+        ast.NotEq,
+        ast.Lt,
+        ast.LtE,
+        ast.Gt,
+        ast.GtE,
+        ast.Is,
+        ast.IsNot,
+        ast.And,
+        ast.Or,
+        ast.Not,
+        ast.BoolOp,
+        ast.List,
+        ast.Dict,
+        ast.Tuple,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Mod,
+        ast.UAdd,
+        ast.USub,
+        ast.In,
+        ast.NotIn,
+    },
+)
+_SAFE_BUILTINS: dict[str, Any] = {
+    "len": len,
+    "str": str,
+    "int": int,
+    "float": float,
+    "bool": bool,
+    "True": True,
+    "False": False,
+    "None": None,
+}
+_SAFE_FUNCTIONS = frozenset({"len", "str", "int", "float", "bool"})
+_SAFE_METHODS = frozenset({"get", "keys", "values", "items"})
+_SAFE_NAMES = frozenset(_SAFE_BUILTINS) | {"value"}
+
+
+def _is_forbidden(node: ast.AST) -> bool:
+    """Whether a single AST node is outside the condition sandbox."""
+    if type(node) not in _ALLOWED_NODES:
+        return True
+    if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Name):
+            return node.func.id not in _SAFE_FUNCTIONS
+        if isinstance(node.func, ast.Attribute):
+            return node.func.attr not in _SAFE_METHODS
+        return True
+    if isinstance(node, ast.Name):
+        return node.id not in _SAFE_NAMES
+    if isinstance(node, ast.Attribute):
+        return node.attr.startswith("_")
+    return False
+
+
+def _reject(expression: str, node: ast.AST) -> bool:
+    """Log why an expression is refused; refused expressions evaluate to False."""
+    logger.warning(
+        "Condition %r rejected: %s is not allowed; treated as False",
+        expression,
+        type(node).__name__,
+    )
+    return False
 
 
 class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
@@ -98,96 +190,43 @@ class ConditionStep(pydantic.BaseModel, AbstractStep, step_name="condition"):
 
     def _eval_condition(self, expression: str, value: Any) -> bool:
         """Safe expression evaluation using AST."""
+        if len(expression) > MAX_CONDITION_LENGTH:
+            logger.warning(
+                "Condition rejected: %d characters (max %d); treated as False",
+                len(expression),
+                MAX_CONDITION_LENGTH,
+            )
+            return False
         # Basic support for simple expressions with value variable
         try:
             # Parse the expression
             tree = ast.parse(expression, mode="eval")
 
-            # Define allowed nodes for safety - more permissive for common operations
-            allowed_nodes = {
-                ast.Expression,
-                ast.UnaryOp,
-                ast.BinOp,
-                ast.Compare,
-                ast.Name,
-                ast.Constant,
-                ast.Call,
-                ast.Subscript,
-                ast.Index,
-                ast.Attribute,
-                ast.Load,
-                ast.Eq,
-                ast.NotEq,
-                ast.Lt,
-                ast.LtE,
-                ast.Gt,
-                ast.GtE,
-                ast.Is,
-                ast.IsNot,
-                ast.And,
-                ast.Or,
-                ast.Not,
-                ast.BoolOp,
-                ast.List,
-                ast.Dict,
-                ast.Tuple,
-            }
-
-            # Check all nodes in the tree
+            multiplications = 0
             for node in ast.walk(tree):
-                if type(node) not in allowed_nodes:
-                    return False
-
-                # Additional restrictions
-                if isinstance(node, ast.Call):
-                    # Only allow specific safe function calls and method calls
-                    if isinstance(node.func, ast.Name):
-                        # Direct function calls
-                        if node.func.id not in ["len", "str", "int", "float", "bool"]:
-                            return False
-                    elif isinstance(node.func, ast.Attribute):
-                        # Method calls - allow safe methods on basic types
-                        if hasattr(node.func, "attr"):
-                            safe_methods = ["get", "keys", "values", "items"]
-                            if node.func.attr not in safe_methods:
-                                return False
-                    else:
-                        return False
-
-                if isinstance(node, ast.Name) and node.id not in [
-                    "value",
-                    "len",
-                    "str",
-                    "int",
-                    "float",
-                    "bool",
-                    "True",
-                    "False",
-                    "None",
-                ]:
-                    return False
-
-                # Prevent dangerous attribute access
-                if isinstance(node, ast.Attribute) and (
-                    not hasattr(node, "attr") or node.attr.startswith("_")
-                ):
-                    return False
+                if _is_forbidden(node):
+                    return _reject(expression, node)
+                if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+                    multiplications += 1
+                    too_big = any(
+                        isinstance(operand, ast.Constant)
+                        and isinstance(operand.value, int)
+                        and abs(operand.value) > MAX_MULTIPLIER
+                        for operand in (node.left, node.right)
+                    )
+                    if multiplications > 1 or too_big:
+                        return _reject(expression, node)
 
             # Compile and evaluate with restricted globals
             compiled = compile(tree, "<string>", "eval")
-            safe_globals = {
-                "__builtins__": {
-                    "len": len,
-                    "str": str,
-                    "int": int,
-                    "float": float,
-                    "bool": bool,
-                    "True": True,
-                    "False": False,
-                    "None": None,
-                },
-            }
+            safe_globals = {"__builtins__": dict(_SAFE_BUILTINS)}
             result = eval(compiled, safe_globals, {"value": value})  # noqa: S307
             return bool(result)
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Condition %r could not be evaluated (%s: %s); treated as False",
+                expression,
+                type(exc).__name__,
+                exc,
+            )
             return False

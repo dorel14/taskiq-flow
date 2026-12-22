@@ -29,29 +29,41 @@ except ImportError:
     IntervalTrigger = None
 
 from taskiq_flow.pipeliner import Pipeline
+from taskiq_flow.scheduling.triggers import create_cron_trigger
 
 logger = logging.getLogger(__name__)
 
 
 async def _run_pipeline(
-    pipeline: Pipeline[Any, Any],
+    pipeline: Pipeline[Any, Any] | str,
     args: tuple[Any, ...],
     kwargs: dict[str, Any],
 ) -> Any:
-    """Execute the pipeline."""
+    """Execute the pipeline (an instance, or its id in the Pipeline registry)."""
+    if isinstance(pipeline, str):
+        registered = Pipeline.get_pipeline(pipeline)
+        if registered is None:
+            logger.error(
+                "Scheduled pipeline %s is not registered in this process: "
+                "create it with the same pipeline_id before starting the scheduler",
+                pipeline,
+            )
+            raise LookupError(f"Pipeline {pipeline!r} is not registered")
+        pipeline = registered
     try:
         logger.info(
             f"Executing scheduled pipeline: {pipeline.pipeline_id or 'unknown'}",
         )
         result = await pipeline.kiq(*args, **kwargs)
+        # kiq() only enqueues the pipeline: completion happens later on a worker.
         logger.info(
-            "Scheduled pipeline completed successfully: %s",
+            "Scheduled pipeline enqueued: %s",
             pipeline.pipeline_id or "unknown",
         )
         return result
     except Exception as e:
         logger.error(
-            "Scheduled pipeline failed: %s - %s",
+            "Scheduled pipeline could not be enqueued: %s - %s",
             pipeline.pipeline_id or "unknown",
             e,
         )
@@ -115,6 +127,7 @@ class LabelBasedScheduler:
         """
         self.broker = broker
         self._schedules: dict[str, dict[str, Any]] = {}
+        self._entries: dict[str, dict[str, Any]] = {}
 
         # Note: The broker should have a LabelScheduleSource added to it
         # before using this scheduler. This can be done by the user
@@ -185,12 +198,13 @@ class LabelBasedScheduler:
 
         # Register the task with the broker using a module-level function
         # This ensures the task is picklable for distributed brokers
-        task = self.broker.task(name=task_name)(_execute_scheduled_pipeline)
+        task = self.broker.task(task_name=task_name)(_execute_scheduled_pipeline)
 
-        # Create schedule entry in the format expected by LabelScheduleSource
+        # Create schedule entry in the format expected by LabelScheduleSource;
+        # its args are those of _execute_scheduled_pipeline(pipeline_id, args, kwargs)
         schedule_entry: dict[str, Any] = {
-            "args": list(args),
-            "kwargs": kwargs or {},
+            "args": [pipeline.pipeline_id, list(args), kwargs or {}],
+            "kwargs": {},
             "labels": {},
             "schedule_id": label,
         }
@@ -207,7 +221,9 @@ class LabelBasedScheduler:
         if "schedule" not in task.labels:
             task.labels["schedule"] = []
 
-        task.labels["schedule"].append(schedule_entry)
+        if enabled:
+            task.labels["schedule"].append(schedule_entry)
+        self._entries[label] = schedule_entry
 
         # Store schedule info
         self._schedules[label] = {
@@ -321,6 +337,18 @@ class LabelBasedScheduler:
         """
         return list(self._schedules.values())
 
+    def _set_label_entry(self, label: str, present: bool) -> None:
+        """Add or drop the schedule entry LabelScheduleSource reads from labels."""
+        task = self.broker.find_task(self._schedules[label]["task_name"])
+        if task is None:
+            return
+        entries = [
+            e for e in task.labels.get("schedule", []) if e.get("schedule_id") != label
+        ]
+        if present and label in self._entries:
+            entries.append(self._entries[label])
+        task.labels["schedule"] = entries
+
     def enable_schedule(self, label: str) -> bool:
         """
         Enable a schedule.
@@ -335,6 +363,7 @@ class LabelBasedScheduler:
         schedule = self._schedules.get(label)
         if schedule:
             schedule["enabled"] = True
+            self._set_label_entry(label, present=True)
             logger.info("Schedule enabled", extra={"label": label})
             return True
         return False
@@ -353,6 +382,7 @@ class LabelBasedScheduler:
         schedule = self._schedules.get(label)
         if schedule:
             schedule["enabled"] = False
+            self._set_label_entry(label, present=False)
             logger.info("Schedule disabled", extra={"label": label})
             return True
         return False
@@ -369,10 +399,39 @@ class LabelBasedScheduler:
 
         """
         if label in self._schedules:
+            self._set_label_entry(label, present=False)
             del self._schedules[label]
+            self._entries.pop(label, None)
             logger.info("Schedule removed", extra={"label": label})
             return True
         return False
+
+
+def _create_redis_job_store(url: str) -> Any:
+    """
+    Build an APScheduler RedisJobStore from a redis:// URL.
+
+    APScheduler's RedisJobStore takes connection keyword arguments, not a URL:
+    the URL is parsed with redis-py (host, port, db, password, ssl...).
+    Like the SQLAlchemy job store, it stores jobs pickled: only use a Redis
+    instance that untrusted clients cannot write to.
+
+    Raises:
+        ImportError: If the redis package is not installed.
+
+    """
+    from apscheduler.jobstores.redis import RedisJobStore  # noqa: PLC0415
+    from redis.connection import parse_url  # noqa: PLC0415
+
+    connect_args = parse_url(url)
+    db = connect_args.pop("db", 0)
+    # redis.Redis() takes flags, not the connection class parse_url returns
+    connection_class = connect_args.pop("connection_class", None)
+    if url.startswith("rediss://"):
+        connect_args["ssl"] = True
+    elif connection_class is not None and "path" in connect_args:
+        connect_args["unix_socket_path"] = connect_args.pop("path")
+    return RedisJobStore(db=db, **connect_args)
 
 
 class PipelineScheduler:
@@ -381,7 +440,9 @@ class PipelineScheduler:
     def __init__(
         self,
         broker: AsyncBroker,
-        scheduler: Optional[AsyncIOScheduler] = None,
+        # Optional[] on purpose: AsyncIOScheduler is None when apscheduler is
+        # not installed, and `None | None` raises TypeError at import time.
+        scheduler: Optional[AsyncIOScheduler] = None,  # noqa: UP045
         job_store_url: str | None = None,
     ) -> None:
         if AsyncIOScheduler is None:
@@ -414,9 +475,11 @@ class PipelineScheduler:
                     SQLAlchemyJobStore(url=url),
                     alias="default",
                 )
-            elif url.startswith("redis"):
-                # Placeholder for Redis support
-                raise NotImplementedError("Redis job store not implemented yet")
+            elif url.startswith(("redis://", "rediss://", "unix://")):
+                self.scheduler.add_jobstore(
+                    _create_redis_job_store(url),
+                    alias="default",
+                )
             elif url.startswith(("postgresql", "mysql")):
                 from apscheduler.jobstores.sqlalchemy import (  # noqa: PLC0415
                     SQLAlchemyJobStore,
@@ -441,8 +504,10 @@ class PipelineScheduler:
                 # Just call add_jobstore with a simple dict to satisfy the interface
                 self.scheduler.add_jobstore({}, alias="default")
             logger.warning(
-                "SQLAlchemy not available, using in-memory job store. "
+                "Job store backend for %s not available (install SQLAlchemy or "
+                "redis), using in-memory job store. "
                 "Scheduled jobs will not persist across restarts.",
+                url.split(":", 1)[0],
             )
 
     async def schedule(
@@ -456,15 +521,13 @@ class PipelineScheduler:
         jitter: int | None = None,
     ) -> str:
         """Schedule pipeline with cron trigger."""
-        trigger = CronTrigger(
-            cron,
-            timezone=timezone,
-            jitter=jitter,
-        )
+        # CronTrigger(cron) would read the expression as its first field, `year`
+        trigger = create_cron_trigger(cron, timezone=timezone, jitter=jitter)
         job = self.scheduler.add_job(
             _run_pipeline,
             trigger=trigger,
-            args=[pipeline, args, kwargs or {}],
+            # Job stores pickle args and a Pipeline holds its broker: store its id
+            args=[Pipeline.register_pipeline(pipeline), args, kwargs or {}],
             misfire_grace_time=misfire_grace_time,
             jobstore="default",
         )
@@ -484,7 +547,7 @@ class PipelineScheduler:
         job = self.scheduler.add_job(
             _run_pipeline,
             trigger=trigger,
-            args=[pipeline, args, kwargs or {}],
+            args=[Pipeline.register_pipeline(pipeline), args, kwargs or {}],
             misfire_grace_time=misfire_grace_time,
             jobstore="default",
         )
@@ -513,7 +576,7 @@ class PipelineScheduler:
         job = self.scheduler.add_job(
             _run_pipeline,
             trigger=trigger,
-            args=[pipeline, args, kwargs or {}],
+            args=[Pipeline.register_pipeline(pipeline), args, kwargs or {}],
             misfire_grace_time=misfire_grace_time,
             jobstore="default",
         )

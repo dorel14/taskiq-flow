@@ -1,6 +1,6 @@
 # Migration Guide
 
-> **Version**: {VERSION} | **From**: v0.4.5 | **To**: v1.0.2
+> **Version**: {{ site.version }} | **From**: v0.4.5 | **To**: v1.0.2
 > **Related**: [Changelog]({{ '/CHANGELOG/' | relative_url }}), [API Reference]({{ '/api/core/' | relative_url }})
 
 ---
@@ -86,7 +86,7 @@ config = TaskiqFlowConfig(
     # Security
     security_enabled=True,
     auth_provider="api_key",  # "api_key" | "jwt"
-    jwt_secret="your-secret",  # pragma: allowlist secret - Required for JWT auth 
+    jwt_secret="your-secret",  # pragma: allowlist secret - Required for JWT auth
     api_keys={...},
     require_https=True,
 
@@ -154,11 +154,7 @@ async def aggregate(data):
 pipe = Pipeline(broker, process_data).call_next(aggregate)
 
 # Or as DataflowPipeline (new)
-from taskiq import InMemoryBroker
-broker: InMemoryBroker = ...
-pipeline = DataflowPipeline(broker)
-pipeline.add_task(process_data)
-pipeline.add_task(aggregate)
+pipeline = DataflowPipeline.from_tasks(broker, [process_data, aggregate])
 ```
 
 ---
@@ -259,7 +255,7 @@ transport = TransportMiddleware(
 Metrics are now collected via `MetricsCollector`:
 
 ```python
-from taskiq_flow import MetricsCollector
+from taskiq_flow.metrics import MetricsCollector
 
 collector = MetricsCollector()  # Singleton
 
@@ -341,10 +337,11 @@ if not self.authorization.can_read(pipeline_id, self.user):
 ### Tracking Manager Improvements
 
 ```python
-from taskiq_flow import PipelineTrackingManager, TrackingStorageFactory
+from taskiq_flow import PipelineTrackingManager
+from taskiq_flow.tracking import RedisPipelineStorage
 
 # With Redis backend
-storage = TrackingStorageFactory.create_redis_storage(redis_url="redis://localhost:6379")
+storage = RedisPipelineStorage(redis_url="redis://localhost:6379")
 tracking = PipelineTrackingManager(storage=storage)
 
 # Or with auto-detection

@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Dynamic parallelism based on CPU/memory**
 
-> **Version**: {VERSION} | **File**: `examples/resource_aware_demo.py`
+> **Version**: {{ site.version }} | **File**: `examples/resource_aware_demo.py`
 
 ---
 

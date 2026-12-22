@@ -11,7 +11,9 @@ Version: 1.0.2
 
 import asyncio
 import logging
+import random
 import time
+import warnings
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -23,7 +25,7 @@ from taskiq_flow.dataflow.dag import DAG, DAGNode
 from taskiq_flow.dataflow.registry import DataflowRegistry
 from taskiq_flow.decorators import get_pipeline_metadata
 from taskiq_flow.errors import ErrorHandlingMode, PipelineErrorAggregator
-from taskiq_flow.exceptions import AbortPipeline
+from taskiq_flow.exceptions import AbortPipeline, ExperimentalFeatureWarning
 from taskiq_flow.optimization.parallel import ResourceAwareExecutor
 
 logger = logging.getLogger(__name__)
@@ -50,6 +52,31 @@ class TaskExecution:
     error: Exception | None = None
     task_id: str | None = None
     attempts: int = 0
+
+
+#: Scheduling strategies accepted by ExecutionEngine(scheduling=...).
+SCHEDULING_MODES = frozenset({"waves", "eager"})
+
+#: Defaults mirror pipeline_task(): 1 s, x2 per attempt, capped at 60 s.
+DEFAULT_RETRY_DELAY = 1.0
+DEFAULT_RETRY_BACKOFF = 2.0
+MAX_RETRY_WAIT = 60.0
+
+
+def compute_retry_delay(metadata: dict[str, Any], attempt: int) -> float:
+    """
+    Wait before retry number ``attempt + 1`` (``attempt`` starts at 0).
+
+    ``retry_delay * retry_backoff ** attempt`` with +/-10 % jitter when
+    ``retry_jitter`` is true (the documented default), then capped at
+    MAX_RETRY_WAIT so a jittered wait never exceeds the cap.
+    """
+    delay = float(metadata.get("retry_delay", DEFAULT_RETRY_DELAY))
+    backoff = float(metadata.get("retry_backoff", DEFAULT_RETRY_BACKOFF))
+    wait = delay * backoff**attempt
+    if metadata.get("retry_jitter", True):
+        wait *= 1 + random.uniform(-0.1, 0.1)  # noqa: S311 - not cryptographic
+    return max(0.0, min(wait, MAX_RETRY_WAIT))
 
 
 class ExecutionEngine:
@@ -100,6 +127,7 @@ class ExecutionEngine:
         resource_aware: bool = False,
         resource_profiles: dict[str, Any] | None = None,
         adaptive_parallelism: bool = False,
+        scheduling: str = "waves",
     ) -> None:
         """
         Initialize the execution engine.
@@ -117,6 +145,9 @@ class ExecutionEngine:
             resource_aware: Use resource-aware parallelism
             resource_profiles: Task resource profiles for parallelism calculation
             adaptive_parallelism: Calculate parallelism dynamically per level
+            scheduling: "waves" (default) runs ready tasks batch by batch, each
+                batch awaited in full; "eager" starts a task as soon as its
+                dependencies complete (lower latency, same error semantics).
 
         """
         self.broker = broker
@@ -130,6 +161,23 @@ class ExecutionEngine:
         self.resource_aware = resource_aware
         self.resource_profiles = resource_profiles or {}
         self.adaptive_parallelism = adaptive_parallelism
+        if scheduling not in SCHEDULING_MODES:
+            raise ValueError(
+                f"scheduling must be one of {sorted(SCHEDULING_MODES)}, "
+                f"got {scheduling!r}",
+            )
+        self.scheduling = scheduling
+        if resource_aware or adaptive_parallelism:
+            warnings.warn(
+                "resource_aware / adaptive_parallelism are experimental and do "
+                "not change scheduling yet; use max_parallel to bound concurrency.",
+                ExperimentalFeatureWarning,
+                stacklevel=2,
+            )
+
+        # Clock and sleep used for retries (overridable in tests)
+        self._clock = time.monotonic
+        self._sleep = asyncio.sleep
 
         # Determine effective error mode
         if error_mode is None:
@@ -254,8 +302,10 @@ class ExecutionEngine:
         )
 
         try:
-            # Main execution loop
-            while not self._is_complete():
+            if self.scheduling == "eager":
+                await self._run_eager()
+            # Main execution loop (waves; no-op once eager mode has finished)
+            while self.scheduling == "waves" and not self._is_complete():
                 # Get ready tasks
                 ready_tasks = self._get_ready_tasks()
 
@@ -338,7 +388,7 @@ class ExecutionEngine:
         2. All its dependencies are completed
         3. Max parallel limit not reached
         """
-        ready = []
+        ready: list[DAGNode] = []
 
         for node in self.dag.nodes:
             state = self.task_states.get(node.task)
@@ -353,9 +403,9 @@ class ExecutionEngine:
             if not deps_completed:
                 continue
 
-            # Check max parallel limit
+            # Check max parallel limit (running tasks + tasks selected so far)
             if self.max_parallel is not None:
-                current_parallel = len(self.running_tasks)
+                current_parallel = len(self.running_tasks) + len(ready)
                 if current_parallel >= self.max_parallel:
                     break
 
@@ -412,9 +462,75 @@ class ExecutionEngine:
             return_exceptions=True,
         )
 
-        # Process results
+        # Process results. AbortPipeline is collected first and re-raised after
+        # the sibling results are recorded: gather(return_exceptions=True)
+        # returns it as a value, and it must abort the pipeline rather than be
+        # treated as an ordinary task failure.
+        abort: AbortPipeline | None = None
         for task_node, result in zip(tasks, results, strict=False):
+            if isinstance(result, AbortPipeline):
+                self.running_tasks.discard(task_node.task)
+                self.task_states[task_node.task].error = result
+                self.task_states[task_node.task].state = TaskState.FAILED
+                if abort is None:
+                    abort = result
+                continue
             await self._handle_task_result(task_node, result)
+
+        if abort is not None:
+            raise abort
+
+    async def _run_eager(self) -> None:
+        """
+        Event-driven loop: start each task as soon as its dependencies are done.
+
+        Results go through the same _handle_task_result as the waves loop, so
+        error modes behave identically. After a fail_fast failure no new task
+        starts and in-flight ones finish, as siblings of a wave would.
+        AbortPipeline cancels the remaining in-flight tasks and propagates.
+        """
+        in_flight: dict[asyncio.Task[Any], DAGNode] = {}
+        try:
+            while True:
+                for task_node in self._get_ready_tasks():
+                    self.task_states[task_node.task].state = TaskState.RUNNING
+                    self.running_tasks.add(task_node.task)
+                    in_flight[asyncio.create_task(self._execute_task(task_node))] = (
+                        task_node
+                    )
+
+                if not in_flight:
+                    if not self._is_complete() and self._has_pending_tasks():
+                        raise self._create_deadlock_error()
+                    return
+
+                done, _ = await asyncio.wait(
+                    in_flight,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                abort: AbortPipeline | None = None
+                for finished in done:
+                    task_node = in_flight.pop(finished)
+                    error = finished.exception()
+                    result = error if error is not None else finished.result()
+                    if isinstance(result, AbortPipeline):
+                        self.running_tasks.discard(task_node.task)
+                        self.task_states[task_node.task].error = result
+                        self.task_states[task_node.task].state = TaskState.FAILED
+                        abort = abort or result
+                        continue
+                    await self._handle_task_result(task_node, result)
+                if abort is not None:
+                    raise abort
+        finally:
+            for pending in in_flight:
+                pending.cancel()
+            if in_flight:
+                await asyncio.gather(*in_flight, return_exceptions=True)
+            # Cancelled tasks never finished: leave no task marked RUNNING
+            for task_node in in_flight.values():
+                self.running_tasks.discard(task_node.task)
+                self.task_states[task_node.task].state = TaskState.SKIPPED
 
     async def _execute_task(self, task_node: DAGNode) -> Any:
         """
@@ -449,6 +565,8 @@ class ExecutionEngine:
         # Execute with retries
         last_error = None
         start_time = time.time()
+        retry_started = self._clock()
+        max_retry_time = metadata.get("max_retry_time", 300)
 
         for attempt in range(retries + 1):
             try:
@@ -494,8 +612,17 @@ class ExecutionEngine:
                 )
 
                 if attempt < retries:
-                    # Exponential backoff
-                    wait_time = min(2**attempt, 60)
+                    wait_time = compute_retry_delay(metadata, attempt)
+                    elapsed = self._clock() - retry_started
+                    if max_retry_time and elapsed + wait_time > max_retry_time:
+                        self._log(
+                            logging.WARNING,
+                            "Retry time budget exhausted, giving up",
+                            task_node=task_node,
+                            max_retry_time=max_retry_time,
+                            elapsed=elapsed,
+                        )
+                        break
 
                     self._log(
                         logging.INFO,
@@ -505,7 +632,7 @@ class ExecutionEngine:
                         next_attempt=attempt + 2,
                     )
 
-                    await asyncio.sleep(wait_time)
+                    await self._sleep(wait_time)
 
         # All retries exhausted
         raise last_error or Exception(f"Task {task.task_name} failed")
@@ -534,6 +661,10 @@ class ExecutionEngine:
                 "output": meta.output,
                 "inputs": meta.inputs,
                 "retries": meta.retries,
+                "retry_delay": getattr(meta, "retry_delay", DEFAULT_RETRY_DELAY),
+                "retry_backoff": getattr(meta, "retry_backoff", DEFAULT_RETRY_BACKOFF),
+                "retry_jitter": getattr(meta, "retry_jitter", True),
+                "max_retry_time": getattr(meta, "max_retry_time", 300),
             }
 
         return {}

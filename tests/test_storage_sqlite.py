@@ -90,7 +90,8 @@ class TestSQLiteStorageSet:
 
     @pytest.mark.asyncio
     async def test_set_and_get_async(
-        self, sqlite_storage: SQLiteStorageAdapter
+        self,
+        sqlite_storage: SQLiteStorageAdapter,
     ) -> None:
         """Test basic set and get in async mode."""
         await sqlite_storage.set("key1", "value1")
@@ -114,7 +115,8 @@ class TestSQLiteStorageSet:
 
     @pytest.mark.asyncio
     async def test_set_complex_value(
-        self, sqlite_storage: SQLiteStorageAdapter
+        self,
+        sqlite_storage: SQLiteStorageAdapter,
     ) -> None:
         """Test setting a complex value."""
         value = {"name": "test", "count": 42, "items": [1, 2, 3]}
@@ -154,7 +156,8 @@ class TestSQLiteStorageDelete:
 
     @pytest.mark.asyncio
     async def test_delete_nonexistent(
-        self, sqlite_storage: SQLiteStorageAdapter
+        self,
+        sqlite_storage: SQLiteStorageAdapter,
     ) -> None:
         """Test deleting a nonexistent key."""
         result = await sqlite_storage.delete("nonexistent")
@@ -197,7 +200,8 @@ class TestSQLiteStorageKeys:
 
     @pytest.mark.asyncio
     async def test_keys_with_pattern(
-        self, sqlite_storage: SQLiteStorageAdapter
+        self,
+        sqlite_storage: SQLiteStorageAdapter,
     ) -> None:
         """Test listing keys with a pattern."""
         await sqlite_storage.set("user:1", "v1")
@@ -219,7 +223,8 @@ class TestSQLiteStorageCleanup:
 
     @pytest.mark.asyncio
     async def test_cleanup_no_expired(
-        self, sqlite_storage: SQLiteStorageAdapter
+        self,
+        sqlite_storage: SQLiteStorageAdapter,
     ) -> None:
         """Test cleanup when no keys are expired."""
         await sqlite_storage.set("key1", "value1", ttl_seconds=3600)
@@ -246,7 +251,8 @@ class TestSQLiteStorageSyncMode:
 
     @pytest.mark.asyncio
     async def test_set_and_get_sync(
-        self, sqlite_storage_sync: SQLiteStorageAdapter
+        self,
+        sqlite_storage_sync: SQLiteStorageAdapter,
     ) -> None:
         """Test basic set and get in sync mode."""
         await sqlite_storage_sync.set("key1", "value1")

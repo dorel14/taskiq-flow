@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Visualisation interactive de DAG avec NiceGUI et MermaidGenerator**
 
-> **Version** : {VERSION} | **Fichier** : `examples/nicegui_dag_demo.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/nicegui_dag_demo.py`
 
 ---
 
@@ -252,7 +252,7 @@ NiceGUI (`run_nicegui_app()`) car :
 |-------|-------------|
 | `MermaidGenerator` | Diagrammes statiques (docs, wikis, README) |
 | `DAGVisualizer` | Analyse NetworkX, exports JSON/DOT/Cytoscape |
-| `DAGViewer` (NiceGUI) | Panneaux web interactifs (en cours d'implémentation) |
+| `DAGViewer` (NiceGUI) | Expérimental, pas encore implémenté (lève `NotImplementedError`) |
 
 ---
 

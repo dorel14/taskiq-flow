@@ -6,7 +6,7 @@ nav_order: 28
 
 **FastAPI-based pipeline management, visualization, and remote execution**
 
-> **Version**: {VERSION} | **Related**: [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }}), [WebSocket Guide]({{ '/en/guides/websocket/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
+> **Version**: {{ site.version }} | **Related**: [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }}), [WebSocket Guide]({{ '/en/guides/websocket/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -46,7 +46,7 @@ pipeline = DataflowPipeline.from_tasks(broker, [process])
 pipeline.pipeline_id = "my_pipeline"
 
 # 3. Create FastAPI app with visualization API
-app = FastAPI(title="Taskiq-Flow API", version="{VERSION}")
+app = FastAPI(title="Taskiq-Flow API", version="1.0.0")
 viz_api = create_visualization_api(broker, app)
 viz_api.add_pipeline("my_pipeline", pipeline)
 
@@ -438,7 +438,7 @@ config = TaskiqFlowConfig(
         },
     },
 )
-viz_api = create_visualization_api(broker)  # reads config automatically
+viz_api = create_visualization_api(broker, config=config)
 
 # verify_pipeline_access depends on get_current_user + authorization
 # → use it directly on your protected endpoints
@@ -499,7 +499,7 @@ config = TaskiqFlowConfig(
     auth_provider="api_key",
     api_keys={"admin-key": {"role": "admin", "pipelines": ["*"], "permissions": ["read", "execute", "admin"]}},
 )
-app = create_visualization_api(broker)  # security auto-configured from config
+app = create_visualization_api(broker, config=config).app  # security wired from config
 ```
 {% endraw %}
 ### Why this hybrid approach?
@@ -531,23 +531,19 @@ async def execute_pipeline(pipeline_id: str, parameters: dict):
 {% raw %}
 ```
 
-viz_api = create_visualization_api(broker, app)  # reads config automatically
-
 ## 7. CORS Configuration
 
 Enable cross-origin requests for web frontend:
 
 ```python
-{% endraw %}
+from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-`verify_pipeline_access` as a route dependency:
     allow_credentials=True,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-{% raw %}
 ```
 
 ---
@@ -557,18 +553,14 @@ app.add_middleware(
 ### 8.1. Gunicorn + Uvicorn Workers
 
 ```bash
-{% endraw %}
 gunicorn -k uvicorn.workers.UvicornWorker -w 4 main:app --bind 0.0.0.0:8000
 
 # 4 worker processes handle concurrent requests
-{% raw %}
 ```
 
 ### 8.2. Docker
 
 ```dockerfile
-{% endraw %}
-
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -576,11 +568,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-{% raw %}
 ```
 
 ```yaml
-{% endraw %}
 services:
   api:
     build: .
@@ -592,10 +582,7 @@ services:
       - redis
   redis:
     image: redis:7-alpine
-{% raw %}
 ```
-
-create_visualization_api(broker, app)  # security auto-configured from config
 
 ```nginx
 {% endraw %}

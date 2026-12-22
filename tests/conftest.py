@@ -7,6 +7,20 @@ from taskiq_flow import PipelineMiddleware, pipeline_task
 
 
 @pytest.fixture(scope="session")
+def redis_test_url(request: pytest.FixtureRequest) -> str:
+    """
+    Redis URL isolated per pytest-xdist worker.
+
+    Redis test modules call ``flushdb()`` / ``clear()``; with a shared
+    database one worker wipes another worker's keys. Each worker gets its
+    own logical database (1-15, database 0 is left untouched).
+    """
+    worker = getattr(request.config, "workerinput", {}).get("workerid", "gw0")
+    index = int(worker[2:]) if worker.startswith("gw") else 0
+    return f"redis://localhost:6379/{index % 15 + 1}"
+
+
+@pytest.fixture(scope="session")
 def anyio_backend() -> str:
     """
     Anyio backend.

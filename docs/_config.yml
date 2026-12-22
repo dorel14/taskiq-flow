@@ -4,6 +4,8 @@
 title: Taskiq-Flow Documentation
 description: Official documentation for Taskiq-Flow - asynchronous task workflow orchestration
 lang: en
+# Stamped by semantic-release; pages show it with {{ site.version }}
+version: 1.2.2
 timezone: UTC
 
 # GitHub Pages: base URL (repo name for project pages)
@@ -41,7 +43,7 @@ just_the_docs:
       nav_fold: true
 
   # Footer
-  footer_content: "Documentation version: 1.2.0 | Last updated: 2026-05-16"
+  footer_content: "Taskiq-Flow documentation — see the CHANGELOG for the current release"
 
 # Collections for organized content
 collections:

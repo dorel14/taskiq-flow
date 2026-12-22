@@ -17,12 +17,14 @@ from taskiq_flow.storage.redis import RedisStorageAdapter
 
 
 @pytest.fixture
-async def redis_storage() -> AsyncGenerator[RedisStorageAdapter, None]:
+async def redis_storage(
+    redis_test_url: str,
+) -> AsyncGenerator[RedisStorageAdapter, None]:
     """Create a Redis storage instance for testing."""
     pytest.importorskip("redis")
 
     try:
-        storage = RedisStorageAdapter("redis://localhost:6379", ttl_seconds=300)
+        storage = RedisStorageAdapter(redis_test_url, ttl_seconds=300)
     except ImportError:
         pytest.skip("redis package is not available")
 
@@ -164,6 +166,15 @@ class TestRedisStorageCleanup:
         await asyncio.sleep(1.1)
         # Note: Redis cleanup behavior may vary, we just verify it doesn't raise
         await redis_storage.cleanup(ttl_seconds=10)
+
+    @pytest.mark.asyncio
+    async def test_cleanup_counts_keys_given_a_ttl(
+        self,
+        redis_storage: RedisStorageAdapter,
+    ) -> None:
+        """Keys without a TTL get one, and cleanup() reports how many."""
+        await redis_storage._redis.set(redis_storage._full_key("no_ttl"), "v")
+        assert await redis_storage.cleanup(ttl_seconds=10) == 1
 
 
 class TestRedisStorageAdapterInit:

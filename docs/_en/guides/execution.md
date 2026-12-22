@@ -6,7 +6,7 @@ nav_order: 22
 
 **Understanding execution models, modes, and result handling**
 
-> **Version**: {VERSION} | **Applies to**: SequentialPipeline, DataflowPipeline, MapReduce | **See also**: [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
+> **Version**: {{ site.version }} | **Applies to**: SequentialPipeline, DataflowPipeline, MapReduce | **See also**: [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -178,15 +178,13 @@ When a single task fails, the pipeline either:
 ```python
 pipeline = Pipeline(broker)
 
-# Configure to continue despite errors
-pipeline.on_error("continue")  # options: "stop", "continue", "retry"
+# Keep going when a step fails (default is fail_fast=True)
+pipeline.with_options(fail_fast=False, continue_on_error=True)
 
-# Or use a retry policy (see Retry Guide)
-pipeline.with_retry(
-    max_attempts=3,
-    delay=5,
-    backoff=2
-)
+# Retries are declared on the task (see Retry Guide)
+@broker.task
+@pipeline_task(output="data", retries=3, retry_delay=5.0, retry_backoff=2.0)
+async def fetch(url: str) -> dict: ...
 ```
 
 ### 4.2. Pipeline-Level Errors
@@ -200,84 +198,63 @@ The entire pipeline may fail if:
 Handle pipeline errors with try/except:
 
 ```python
+from taskiq_flow import PipelineError
+
 try:
     result = await pipeline.kiq(data)
     output = await result.wait_result()
-except TaskiqError as exc:
+except PipelineError as exc:
     print(f"Pipeline failed: {exc}")
-    # Access partial results if any
-    if result.is_failed:
-        print(f"Failed at step: {result.failed_step}")
 ```
 
 ### 4.3. Partial Results on Failure
 
-Even if a pipeline fails, you may have partial results from completed steps:
-
-```python
-result = await pipeline.kiq(data)
-try:
-    output = await result.wait_result()
-except PipelineError:
-    # Some steps succeeded before failure
-    partial = result.partial_results  # dict of completed outputs
-    print(f"Partial: {partial}")
-```
+There is no partial-result object. To keep the outputs of the steps that
+succeeded, run with `continue_on_error=True` and read each task's result from your
+result backend. The tracking status (`PipelineStatusInfo.steps`) tells you
+which steps completed or failed, not their values.
 
 ---
 
 ## 5. Timeouts
 
-Set timeouts at the pipeline level:
+Timeouts are set per task, through the taskiq `timeout` label:
 
 ```python
-pipeline = Pipeline(broker)
-
-# Global timeout for entire pipeline (seconds)
-pipeline.with_timeout(60)
-
-# Or per-task timeout via taskiq task decorator
 @broker.task(timeout=30)
-def slow_task(): ...
+async def slow_task(): ...
 ```
 
-**Timeout behavior**:
-- Exceeding the timeout cancels the running task
-- `asyncio.TimeoutError` is raised
-- Pipeline state is set to `ERROR`
+When the timeout is exceeded the worker cancels the task and records a
+`TimeoutError`; the step then counts as failed.
 
 ---
 
 ## 6. Execution Context
 
-Each task receives an optional `context` parameter containing metadata:
+taskiq-flow does not inject a context object into tasks. Use taskiq's own `Context`:
+the pipeline state travels in the message labels.
 
 ```python
-from taskiq_flow import PipelineContext
+from taskiq import Context, TaskiqDepends
 
 @broker.task
-async def my_task(data: str, context: PipelineContext):
-    print(f"Pipeline ID: {context.pipeline_id}")
-    print(f"Step number: {context.step_index}")
-    print(f"Task ID: {context.task_id}")
+async def my_task(data: str, context: Context = TaskiqDepends()) -> str:
+    labels = context.message.labels
+    print("Task ID:", context.message.task_id)
+    print("Step:", labels.get("_pipe_current_step"))
+    print("Pipeline ID:", labels.get("_pipe_id"))  # only set when tracking is enabled
     return data.upper()
 ```
 
-**Context fields**:
+The label names are internal (`taskiq_flow.constants`) and may change.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `pipeline_id` | `str` | Unique identifier of the pipeline instance |
-| `step_index` | `int` | Index of this step in the pipeline sequence |
-| `task_id` | `str` | ID of the underlying taskiq task |
-| `execution_mode` | `str` | `"sequential"`, `"parallel"`, or `"map_reduce"` |
-| `started_at` | `datetime` | Timestamp when pipeline started |
-| `broker` | `BaseBroker` | Reference to the task broker |
-
-Enable context passing when building the pipeline:
+To read the result of an earlier task by id, use `PipelineContext`:
 
 ```python
-pipeline = Pipeline(broker).with_context(enable=True)
+from taskiq_flow.utils import PipelineContext
+
+value = await PipelineContext(broker).get_result(task_id)  # RuntimeError if missing or failed
 ```
 
 ---
@@ -371,11 +348,11 @@ status = await tracking.get_status(pipeline.pipeline_id)
 print(f"Status: {status.status}")        # PENDING, RUNNING, COMPLETED, FAILED
 print(f"Steps: {len(status.steps)}")     # Number of completed steps
 print(f"Started: {status.started_at}")
-print(f"Completed: {status.completed_at}")
+print(f"Finished: {status.finished_at}")
 
 # Get step-by-step history
 for step in status.steps:
-    print(f"  {step.name}: {step.status} ({step.duration_ms}ms)")
+    print(f"  {step.task_name}: {step.status} ({step.started_at} → {step.finished_at})")
 ```
 
 **Status values**:
@@ -415,22 +392,25 @@ pipeline.print_dag()
 ### 10.3. Inspect Task Arguments
 
 ```python
+from taskiq import Context, TaskiqDepends
+
 @broker.task
-async def debug_task(data, context: PipelineContext):
+async def debug_task(data, context: Context = TaskiqDepends()):
     print(f"Received: {data}")
-    print(f"Context: pipeline={context.pipeline_id}, step={context.step_index}")
+    print(f"Labels: {context.message.labels}")
     return data
 ```
 
 ### 10.4. Middleware for Tracing
 
-```python
-from taskiq_flow.middleware import PipelineMiddleware
+Any taskiq middleware sees every step. `PipelineMiddleware` itself drives the pipeline, so add a separate one rather than subclassing it:
 
-class DebugMiddleware(PipelineMiddleware):
-    async def on_step_complete(self, ctx, result):
-        print(f"Step {ctx.task_id} completed with: {result}")
-        await super().on_step_complete(ctx, result)
+```python
+from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
+
+class DebugMiddleware(TaskiqMiddleware):
+    async def post_execute(self, message: TaskiqMessage, result: TaskiqResult) -> None:
+        print(f"Task {message.task_id} ({message.task_name}) -> {result.return_value!r}")
 
 broker.add_middlewares(DebugMiddleware())
 ```
@@ -441,24 +421,28 @@ broker.add_middlewares(DebugMiddleware())
 
 ### 11.1. Concurrency Limits
 
+There is no global limit in taskiq-flow. The limits that exist:
+
 ```python
-# Limit total parallel tasks globally
-from taskiq_flow.optimization.parallel import set_max_parallel_tasks
-set_max_parallel_tasks(20)  # never more than 20 tasks simultaneously
+# DataflowPipeline / ExecutionEngine: tasks running at once in one execution
+pipeline = DataflowPipeline.from_tasks(broker, tasks).with_options(max_parallel=20)
+
+# MapReduce: items processed at once
+result = await MapReduce.map(broker, process_item, items, output="out", max_parallel=8)
 ```
+
+The sequential `Pipeline` ignores `max_parallel`. Worker-side, taskiq's
+`taskiq worker --max-async-tasks N` caps the tasks a worker runs concurrently.
 
 ### 11.2. Selective Parallelism
 
 Not all tasks benefit from parallel execution:
 
-```python
-# CPU-bound tasks: benefit from parallelism up to core count
-# I/O-bound tasks: can handle higher parallelism
-# Small/fast tasks: overhead may outweigh benefits
+- CPU-bound tasks: benefit up to the core count
+- I/O-bound tasks: can handle higher parallelism
+- Small/fast tasks: the overhead may outweigh the benefit
 
-# Tip: Profile with varying max_parallel values
-pipeline.map(process_item, items, max_parallel=8)
-```
+Profile with a few `max_parallel` values before choosing one.
 
 ### 11.3. Memory Footprint
 

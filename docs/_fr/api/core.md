@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Pipeline, DataflowPipeline, PipelineMiddleware, PipelineContext et exceptions principales**
 
-> **Version** : {VERSION} | **Module** : `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
+> **Version** : {{ site.version }} | **Module** : `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
 
 ---
 
@@ -38,17 +38,15 @@ Pipeline(
 
 | Méthode | Signature | Description |
 |---------|-----------|-------------|
-| `call_next` | `call_next(task, *args, **kwargs) -> Pipeline` | Enchaîne une tâche; passe résultat précédent comme premier arg |
-| `call_after` | `call_after(task, *args, **kwargs) -> Pipeline` | Exécute tâche sans consommer résultat précédent |
-| `map` | `map(task, max_parallel=None, output_name=None) -> Pipeline` | Applique tâche à chaque élément d'un résultat itérable |
-| `filter` | `filter(task) -> Pipeline` | Garde éléments où tâche retourne truthy |
+| `call_next` | `call_next(task, param_name=None, **kwargs) -> Pipeline` | Enchaîne une tâche; passe résultat précédent comme premier arg |
+| `call_after` | `call_after(task, **kwargs) -> Pipeline` | Exécute tâche sans consommer résultat précédent |
+| `map` | `map(task, param_name=None, skip_errors=False) -> Pipeline` | Applique tâche à chaque élément d'un résultat itérable |
+| `filter` | `filter(task, param_name=None, skip_errors=False) -> Pipeline` | Garde éléments où tâche retourne truthy |
 | `group` | `group(tasks, param_names=None) -> Pipeline` | Exécute multiples tâches en parallèle depuis même entrée |
 | `kiq` | `kiq(*args, **kwargs) -> Task` | Démarre exécution pipeline |
 | `with_tracking` | `with_tracking(tracking_manager) -> Pipeline` | Attache gestionnaire de suivi |
 | `with_hooks` | `with_hooks(hook_manager) -> Pipeline` | Attache gestionnaire hooks pour événements |
-| `with_retry` | `with_retry(...) -> Pipeline` | Configure politique de retry |
-| `with_timeout` | `with_timeout(seconds) -> Pipeline` | Définit timeout |
-| `with_context` | `with_context(enable=True) -> Pipeline` | Active passage PipelineContext aux tâches |
+| `with_options` | `with_options(fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Options d'exécution (les retries se mettent sur `@pipeline_task`) |
 
 **Example**:
 ```python
@@ -56,7 +54,7 @@ pipeline = (
     Pipeline(broker)
     .call_next(task1)
     .call_next(task2, factor=2)
-    .map(task3, max_parallel=10)
+    .map(task3)
     .filter(validate)
     .with_tracking(tracking)
 )
@@ -150,53 +148,46 @@ broker.add_middlewares(PipelineMiddleware())
 
 ### PipelineContext
 
-Métadonnées passées aux tâches quand `with_context(enable=True)` est défini.
+Petit utilitaire pour lire le résultat d'une tâche précédente dans le result backend.
 
 ```python
-from taskiq_flow import PipelineContext
+from taskiq_flow.utils import PipelineContext
 
-@broker.task
-async def my_task(data: str, context: PipelineContext):
-    print(f"Pipeline: {context.pipeline_id}")
-    print(f"Step: {context.step_index}")
-    print(f"Task ID: {context.task_id}")
+ctx = PipelineContext(broker)
+valeur = await ctx.get_result(task_id)  # RuntimeError si absente, pas prête ou en échec
 ```
 
-**Champs**:
-
-| Champ | Type | Description |
-|-------|------|-------------|
-| `pipeline_id` | `str` | ID unique instance pipeline |
-| `step_index` | `int` | Numéro étape courante (0-indexé) |
-| `task_id` | `str` | ID tâche taskiq sous-jacente |
-| `execution_mode` | `str` | `"sequential"`, `"parallel"`, `"map_reduce"` |
-| `started_at` | `datetime` | Horodatage début pipeline |
-| `broker` | `BaseBroker` | Référence instance broker |
+| Membre | Description |
+|--------|-------------|
+| `PipelineContext(broker)` | Enveloppe le broker et son result backend |
+| `await get_result(task_id)` | Valeur de retour de cette tâche |
 
 ---
 
 ## Exceptions Principales
 
-Toutes exceptions héritent de classe de base `TaskiqFlowError`.
+Les exceptions de pipeline héritent de `PipelineError` (elle-même une `taskiq.TaskiqError`).
+Les problèmes de construction du DAG (cycle, sortie déclarée deux fois, nom de sortie manquant) lèvent `ValueError`.
 
 ```python
-from taskiq_flow import TaskiqFlowError
+from taskiq_flow import AbortPipeline, PipelineError
+from taskiq_flow.exceptions import FilterError, MappingError, StepError
 ```
 
-| Exception | Signification | Cause Typique |
+| Exception | Signification | Cause typique |
 |-----------|---------------|---------------|
-| `PipelineError` | Échec générique pipeline | Étape échouée |
-| `CycleError` | Dépendance circulaire détectée | DAG a cycle |
-| `TaskNotFoundError` | Tâche non dans registry | Tâche manquante dans DataflowPipeline |
-| `InvalidOutputError` | Conflit clé de sortie | Deux tâches déclarent même sortie |
-| `ConfigurationError` | Config pipeline invalide | Middleware manquant, paramètres incorrects |
-| `TrackingError` | Échec opération suivi | Stockage indisponible |
+| `PipelineError` | Classe de base des échecs de pipeline | — |
+| `StepError` | Une étape a échoué | Sous-classe de `PipelineError` |
+| `MappingError` | Une étape map a échoué | Levée par `.map()` |
+| `FilterError` | Une étape filter a échoué | Levée par `.filter()` |
+| `AbortPipeline` | Arrêter le pipeline volontairement | Levée depuis une tâche |
+| `ValueError` | DAG invalide | Dépendance circulaire, deux tâches avec la même sortie |
 
 **Exemple gestion**:
 ```python
 try:
     résultat = await pipeline.kiq(données)
-except CycleError as e:
+except ValueError as e:  # raised while building the DAG
     print(f"Cycle DAG détecté: {e}")
 except PipelineError as e:
     print(f"Pipeline échoué: {e}")

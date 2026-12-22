@@ -347,7 +347,7 @@ class HTTPStreamTransport:
         except ImportError as e:
             raise RuntimeError(
                 "starlette is required for SSE endpoint. "
-                "Install with: pip install starlette"
+                "Install with: pip install starlette",
             ) from e
 
         async def sse_endpoint(request: Any) -> "StreamingResponse | None":
@@ -368,7 +368,7 @@ class HTTPStreamTransport:
             if self.auth_provider:
                 # Check for token in headers or query params
                 token = request.headers.get(
-                    "authorization"
+                    "authorization",
                 ) or request.query_params.get("token")
                 if not token:
                     return StreamingResponse(
@@ -391,7 +391,7 @@ class HTTPStreamTransport:
                                     token.encode() if isinstance(token, str) else token,
                                 ),
                             ],
-                        }
+                        },
                     )
                     auth_result = self.auth_provider.verify(mock_request)
                     if asyncio.iscoroutine(auth_result):

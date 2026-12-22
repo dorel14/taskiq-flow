@@ -4,41 +4,43 @@ nav_order: 26
 ---
 # Retry & Error Handling Guide
 
-**Resilient pipeline execution with retry policies, backoff, and dead-letter queues**
+**Per-task retries with exponential backoff, and pipeline error modes**
 
-> **Version**: {VERSION} | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Scheduling Guide]({{ '/en/guides/scheduling/' | relative_url }})
+> **Version**: {{ site.version }} | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Scheduling Guide]({{ '/en/guides/scheduling/' | relative_url }})
 
 ---
 
 ## Overview
 
-Failures are inevitable in distributed systems. Taskiq-Flow provides comprehensive retry and error handling mechanisms to ensure pipeline robustness.
+Taskiq-Flow retries failed tasks inside the execution engine used by
+`DataflowPipeline`. Retries are declared **per task** with the
+`@pipeline_task` decorator; the pipeline then decides what happens once a task
+has exhausted its retries (stop, continue, or skip).
 
 This guide covers:
 
-- Retry policies at task and pipeline levels
-- Exponential backoff strategies
-- Dead-letter queues (DLQ) for unrecoverable failures
-- Conditional retry logic
-- Timeout configuration
-- Monitoring retry metrics
+- When a retry makes sense
+- Task-level retry parameters and the resulting delays
+- Pipeline error modes (`fail_fast`, `continue_on_error`, `skip_failed`)
+- Broker-level retries provided by taskiq itself
+- Best practices and common pitfalls
+
+> **Scope**: retries described here apply to `DataflowPipeline` execution.
+> `PipelineRetryMiddleware` is **experimental** and not wired into execution
+> (it emits an `ExperimentalFeatureWarning`); do not rely on it.
 
 ---
 
-## 1. Understanding Retries
+## 1. When to Retry
 
-A **retry** is automatically re-executing a failed task with the same inputs. Retry policies define **when** and **how** to retry.
-
-### When to Retry
-
- **Good candidates for retry**:
+**Good candidates for retry**:
 
 - Network timeouts (external API unavailable)
 - Database connection errors (transient)
-- Rate limit hits (retry-after header)
+- Rate limit hits
 - Temporary resource exhaustion
 
- **Do NOT retry**:
+**Do NOT retry**:
 
 - Validation errors (bad input won't fix itself)
 - Programming errors (bug in code)
@@ -47,439 +49,151 @@ A **retry** is automatically re-executing a failed task with the same inputs. Re
 
 ---
 
-## 2. Retry at Task Level
+## 2. Task-Level Retries
 
-Configure retry directly on the task decorator:
+Declare retries on the task with `@pipeline_task`:
 
 ```python
-@broker.task(
-    max_retries=3,  # Maximum retry attempts (default: 0 = no retry)
-    retry_delay=5.0,  # Seconds between retries
-    retry_backoff=2.0,  # Multiply delay by this after each attempt
-    retry_timeout=60  # Overall timeout including retries
+from taskiq_flow import pipeline_task
+
+
+@broker.task
+@pipeline_task(
+    output="payload",
+    retries=3,           # Extra attempts after the first one (default: 0)
+    retry_delay=5.0,     # Delay before the first retry, in seconds (default: 1.0)
+    retry_backoff=2.0,   # Delay multiplier per attempt (default: 2.0)
+    retry_jitter=True,   # Randomize each delay by ±10% (default: True)
+    max_retry_time=60,   # Retry budget in seconds; 0 disables it (default: 300)
 )
-async def flaky_api_call():
-    response = await call_external_api()
-    return response.json()
+async def fetch_payload(url: str) -> dict:
+    return await call_external_api(url)
 ```
 
-**Retry sequence**:
+The delay before retry *n* (starting at 0) is:
 
-| Attempt | Delay | Cumulative |
-|---------|-------|------------|
+```
+delay = min(retry_delay * retry_backoff ** n, 60)   # then ±10% if retry_jitter
+```
+
+**Retry sequence** for the example above (without jitter):
+
+| Attempt | Delay before it | Cumulative wait |
+|---------|-----------------|-----------------|
 | 1 (initial) | 0s | 0s |
 | 2 (retry 1) | 5s | 5s |
-| 3 (retry 2) | 10s (5 × 2) | 15s |
-| 4 (retry 3) | 20s (10 × 2) | 35s |
-| Final failure | — | 35s |
+| 3 (retry 2) | 10s | 15s |
+| 4 (retry 3) | 20s | 35s |
+
+Notes:
+
+- A single wait never exceeds **60 seconds**, whatever the backoff.
+- `max_retry_time` is a budget for the whole retry sequence: if the next wait
+  would go past it, the engine gives up and the task fails.
+- Every attempt is logged, so retries are visible in the application logs.
 
 ---
 
-## 3. Retry at Pipeline Level
+## 3. What Happens After the Last Retry
 
-Apply consistent retry policy to all tasks in a pipeline:
+Once a task has used all its retries, the pipeline error mode decides what
+happens next. Set it with `with_options()`:
 
 ```python
-pipeline = Pipeline(broker)
-pipeline.with_retry(
-    max_attempts=3,
-    delay=2.0,         # Initial delay
-    backoff=1.5,       # Backoff multiplier
-    on_retry=None      # Optional callback
-)
+from taskiq_flow import DataflowPipeline
+
+pipeline = DataflowPipeline.from_tasks(broker, [fetch_payload, transform, store])
+
+# Default: stop at the first task that fails for good
+pipeline.with_options(fail_fast=True)
+
+# Keep running the tasks that do not depend on the failed one
+pipeline.with_options(fail_fast=False, continue_on_error=True)
+
+# Mark failed tasks as skipped and finish without raising
+pipeline.with_options(fail_fast=False, skip_failed=True)
 ```
 
-All tasks in this pipeline inherit this policy unless they have their own.
+| Mode | Behaviour after a definitive failure |
+|------|--------------------------------------|
+| `fail_fast` (default) | The pipeline stops and the error is raised |
+| `continue_on_error` | Independent tasks keep running; dependants of the failed task do not run |
+| `skip_failed` | Failed tasks are marked as skipped; the pipeline does not raise |
 
-**Inheritance precedence**: Task-level overrides pipeline-level.
+`fail_fast` takes precedence, so pass `fail_fast=False` to select another mode.
 
----
+### Stopping a pipeline on purpose
 
-## 4. Custom Retry Policies
-
-For fine control, implement `RetryPolicy`:
-
-```python
-from taskiq_flow import RetryPolicy
-
-class MyRetryPolicy(RetryPolicy):
-    def should_retry(self, attempt: int, exception: Exception) -> bool:
-        # Retry only on network errors, max 5 attempts
-        if attempt >= 5:
-            return False
-        return isinstance(exception, NetworkError)
-
-    def get_delay(self, attempt: int) -> float:
-        # Custom backoff: 2^attempt + random jitter
-        import random
-        base = 2 ** attempt
-        jitter = random.uniform(-0.1, 0.1) * base
-        return max(0.5, base + jitter)
-
-pipeline.with_retry(policy=MyRetryPolicy())
-```
-
-### 4.1. Conditional Retry (Only on Specific Exceptions)
+Raise `AbortPipeline` from a task to stop the whole pipeline immediately,
+without retries. Results of tasks already finished in the same wave are kept:
 
 ```python
+from taskiq_flow import AbortPipeline  # keyword arguments only
+
+
 @broker.task
-async def task_with_selective_retry():
-    try:
-        result = await call_api()
-        return result
-    except NetworkTimeout:
-        # This exception type should be retried
-        raise RetryException("Timeout, will retry")
-    except InvalidResponse:
-        # This error is permanent; don't retry
-        raise  # Will fail immediately
-```
-
-**Built-in exception-based retry**:
-
-```python
-from taskiq.exceptions import RetryException
-
-@broker.task(retry_on=[NetworkError, TimeoutError])
-async def task():
-    # Automatically retries on these exception types
-    pass
+@pipeline_task(output="checked")
+async def check(data: dict) -> dict:
+    if not data:
+        raise AbortPipeline(reason="empty input")
+    return data
 ```
 
 ---
 
-## 5. Exponential Backoff with Jitter
+## 4. Broker-Level Retries (taskiq)
 
-Avoid thundering herd problem (all retries happen at same time):
-
-```python
-import random
-
-def exponential_backoff_with_jitter(
-    attempt: int,
-    base_delay: float = 1.0,
-    max_delay: float = 60.0,
-    backoff_factor: float = 2.0,
-    jitter: bool = True
-) -> float:
-    """Calculate retry delay."""
-    delay = min(max_delay, base_delay * (backoff_factor ** attempt))
-    if jitter:
-        # Add ±10% random jitter
-        delay *= random.uniform(0.9, 1.1)
-    return delay
-
-# Usage in policy
-class JitteredRetryPolicy(RetryPolicy):
-    def get_delay(self, attempt: int) -> float:
-        return exponential_backoff_with_jitter(attempt, base_delay=2.0)
-```
-
-**Why jitter?** Prevents synchronized retry storms that overwhelm services.
+Retries at the broker level, for tasks sent outside a pipeline, are a taskiq
+feature, not a Taskiq-Flow one. See the taskiq documentation for its retry
+middleware and task labels. Avoid combining them with `@pipeline_task(retries=...)`
+on the same task: the two retry loops would multiply each other.
 
 ---
 
-## 6. Dead Letter Queues (DLQ)
+## 5. Best Practices
 
-When all retries are exhausted, failed tasks need somewhere to go.
-
-### 6.1. Configuring DLQ
-
-```python
-from taskiq_flow.middlewares.retry import RetryMiddleware
-
-broker.add_middlewares(
-    RetryMiddleware(
-        max_retries=3,
-        dlq_queue="failed_tasks"  # Tasks go here after exhausting retries
-    )
-)
-```
-
-**Behavior**:
-
-1. Task fails → retry 1 (after delay)
-2. Fails again → retry 2 (after longer delay)
-3. Fails again → retry 3
-4. Fails all retries → move to `failed_tasks` queue
-
-### 6.2. DLQ Inspection & Reprocessing
-
-```python
-from taskiq_flow.middlewares.retry import DLQManager
-
-dlq = DLQManager(broker)
-
-# List failed tasks
-failed_tasks = await dlq.list_failed()
-for task_info in failed_tasks:
-    print(f"Task {task_info.task_id} failed: {task_info.error}")
-
-# Replay a failed task (re-queue for execution)
-await dlq.retry_task(task_id)
-
-# Discard a failed task permanently
-await dlq.delete_task(task_id)
-
-# Bulk delete older than N days
-await dlq.cleanup_older_than(days=7)
-```
-
-### 6.3. DLQ Alerting
-
-Set up alerts when tasks land in DLQ:
-
-```python
-class DLQAlertListener:
-    async def on_task_to_dlq(self, task_id: str, error: str):
-        send_slack_alert(f"Task {task_id} failed after retries: {error}")
-        create_incident_ticket(task_id, error)
-
-dlq_manager = DLQManager(broker).with_listener(DLQAlertListener())
-```
+- **Bound retries**: a few attempts (2–5) cover most transient failures.
+- **Keep backoff on**: `retry_backoff=2.0` spreads attempts out; a constant
+  delay (`retry_backoff=1.0`) can overload a struggling service.
+- **Keep jitter on**: it prevents synchronized retry storms when many tasks fail
+  at once. Disable it (`retry_jitter=False`) only when you need exact timings.
+- **Set a budget**: use `max_retry_time` so a task never retries for longer than
+  its caller is willing to wait.
+- **Make retried tasks idempotent**: a retry re-runs the whole task with the same
+  inputs.
+- **Separate transient from permanent errors**: catch permanent errors inside
+  the task and return or raise `AbortPipeline` instead of letting them be retried.
 
 ---
 
-## 7. Timeouts
-
-Prevent tasks from running indefinitely.
-
-### 7.1. Task-Level Timeout
-
-```python
-@broker.task(timeout=30)  # seconds
-async def potentially_slow_task():
-    await long_running_operation()
-```
-
-If the task exceeds 30 seconds, `asyncio.TimeoutError` is raised and retry policy applies.
-
-### 7.2. Pipeline-Level Timeout
-
-```python
-pipeline = Pipeline(broker)
-pipeline.with_timeout(seconds=300)  # 5 minutes for entire pipeline
-```
-
-Cancels all running steps when timeout expires.
-
-### 7.3. Step-Level Timeout (Advanced)
-
-```python
-from taskiq_flow.steps import TimeoutStep
-
-pipeline = Pipeline(broker)
-pipeline.call_next(TimeoutStep(my_task, timeout=10.0))
-```
-
----
-
-## 8. Error Propagation
-
-### 8.1. Fail Fast (Default)
-
-Pipeline stops at first failure:
-
-```python
-pipeline = Pipeline(broker)
-# By default: on_error="stop"
-
-pipeline.call_next(task1)  # Fails → pipeline stops, task2 never runs
-pipeline.call_next(task2)
-```
-
-### 8.2. Continue on Error
-
-Continue executing remaining steps despite failures:
-
-```python
-pipeline = Pipeline(broker)
-pipeline.on_error("continue")
-
-pipeline.call_next(task1)  # Fails, but task2 still runs
-pipeline.call_next(task2)
-```
-
-**Result**: Task2 receives `None` or partial result; check `result.is_failed`.
-
-### 8.3. Compensation (Saga Pattern)
-
-Execute a cleanup task if a step fails:
-
-```python
-pipeline = Pipeline(broker)
-
-pipeline.call_next(allocate_resource)
-    .on_failure(compensate_allocation)  # Run compensation if previous step failed
-pipeline.call_next(process)
-```
-
----
-
-## 9. Monitoring Retries
-
-Track retry metrics:
-
-```python
-from taskiq_flow import PipelineTrackingManager
-
-tracking = PipelineTrackingManager().with_auto_storage(broker)
-
-# Retry metrics exposed in PipelineStatus:
-status = await tracking.get_status(pipeline_id)
-print(f"Steps: {len(status.steps)}")
-for step in status.steps:
-    if step.retry_count > 0:
-        print(f"  {step.name}: retried {step.retry_count} times")
-        print(f"    Errors: {step.errors}")
-```
-
-**Metrics to monitor**:
-
-- **Retry rate** (%) of tasks needing retry
-- **Average retry count** per task
-- **Top failing tasks** (most retries)
-- **DLQ size** (tasks giving up)
-- **Time spent in retries** vs actual work
-
-### Integration with Prometheus
-
-```python
-from prometheus_client import Counter, Summary
-
-RETRY_COUNT = Counter('task_retries_total', 'Total retry attempts', ['task_name'])
-TASK_FAILURES = Counter('task_failures_total', 'Tasks that failed after retries', ['task_name'])
-TASK_DURATION = Summary('task_duration_seconds', 'Task execution time', ['task_name'])
-
-class MetricsMiddleware(PipelineMiddleware):
-    async def on_step_complete(self, ctx, result):
-        step_name = ctx.task_name
-        RETRY_COUNT.labels(step_name).inc(ctx.retry_count)
-        TASK_DURATION.labels(step_name).observe(ctx.duration_ms / 1000)
-```
-
----
-
-## 10. Best Practices
-
-### 10.1. Set Reasonable Retry Limits
-
-```python
-# Don't retry indefinitely
-@broker.task(max_retries=3)  # Good: bounded
-@broker.task(max_retries=None)  # Bad: infinite retries
-```
-
-### 10.2. Use Exponential Backoff
-
-Implemented via `retry_backoff`:
-
-```python
-@broker.task(max_retries=5, retry_delay=2.0, retry_backoff=2.0)
-# Delays: 2s, 4s, 8s, 16s, 32s
-```
-
-### 10.3. Add Jitter
-
-Randomize delays to avoid thundering herd:
-
-```python
-retry_backoff=2.0, retry_jitter=True  # Add ±10% jitter
-```
-
-### 10.4. Set Deadlines
-
-```python
-# Overall timeout including retries
-@broker.task(retry_timeout=300)  # Give up after 5 minutes total
-```
-
-### 10.5. Log Every Retry
-
-```python
-import logging
-logger = logging.getLogger(__name__)
-
-@broker.task(
-    max_retries=3,
-    on_retry=lambda attempt, exc: logger.warning(f"Retry {attempt} for task: {exc}")
-)
-```
-
-### 10.6. Separate Transient vs Permanent Errors
-
-```python
-@broker.task
-async def smart_task():
-    try:
-        return await call_api()
-    except (Timeout, ConnectionError) as e:
-        raise RetryException("Transient error") from e  # Will retry
-    except NotFoundError:
-        raise  # No retry, fail permanently
-```
-
-### 10.7. DLQ for Investigation
-
-Never discard failed tasks without review:
-
-```python
-dlq = DLQManager(broker)
-# Periodically review DLQ
-failed = await dlq.list_failed(limit=100)
-for task in failed:
-    logger.error(f"DLQ task {task.task_id}: {task.error}")
-    # Consider manual replay or data correction
-```
-
----
-
-## 11. Common Pitfalls
+## 6. Common Pitfalls
 
 | Pitfall | Consequence | Solution |
 |---------|-------------|----------|
-| Infinite retries (`max_retries=None`) | System stuck in retry loop | Set explicit max |
-| No backoff (delay=0) | Service overwhelmed | Use exponential backoff |
-| Retrying validation errors | Wasted resources | Distinguish error types |
-| No DLQ | Lost failed tasks | Configure DLQ |
-| Timeout shorter than retry delay | Premature timeout | Ensure timeout > sum of retry delays |
-| Multiple retries on non-idempotent tasks | Duplicate side-effects | Make tasks idempotent or limit retries |
+| Retrying validation errors | Wasted resources | Handle permanent errors in the task |
+| No backoff (`retry_backoff=1.0`, short delay) | Service overwhelmed | Use exponential backoff |
+| `max_retry_time` shorter than the delays | Retries stop early | Check the delay sequence against the budget |
+| Retries on non-idempotent tasks | Duplicate side effects | Make tasks idempotent or limit retries |
+| Broker retries plus `pipeline_task` retries | Multiplied attempts | Choose one retry layer per task |
 
 ---
 
-## 12. Summary
+## 7. Summary
 
-| Feature | Task-level | Pipeline-level |
-|---------|-----------|----------------|
-| **Retry limit** | `@broker.task(max_retries=N)` | `pipeline.with_retry(max_attempts=N)` |
-| **Delay** | `retry_delay` | `delay` |
-| **Backoff** | `retry_backoff` | `backoff` |
-| **Timeout** | `timeout` per task | `with_timeout(seconds)` overall |
-| **DLQ** | Via `RetryMiddleware` | Inherited from tasks |
-
-**Complete resilient pipeline**:
-
-```python
-tracking = PipelineTrackingManager().with_auto_storage(broker)
-
-pipeline = Pipeline(broker).with_tracking(tracking)
-pipeline.with_retry(max_attempts=3, delay=2.0, backoff=2.0)
-pipeline.with_timeout(seconds=300)
-pipeline.on_error("continue")  # Or use compensation steps
-
-# Add retry middleware with DLQ
-from taskiq_flow.middlewares.retry import RetryMiddleware
-broker.add_middlewares(RetryMiddleware(max_retries=3, dlq_queue="failed_tasks"))
-```
+| Setting | Where | Default |
+|---------|-------|---------|
+| Number of retries | `@pipeline_task(retries=N)` | `0` |
+| First delay | `@pipeline_task(retry_delay=...)` | `1.0` s |
+| Backoff multiplier | `@pipeline_task(retry_backoff=...)` | `2.0` |
+| Jitter (±10%) | `@pipeline_task(retry_jitter=...)` | `True` |
+| Retry budget | `@pipeline_task(max_retry_time=...)` | `300` s |
+| Longest single wait | Engine | `60` s |
+| Error mode | `pipeline.with_options(fail_fast=..., continue_on_error=..., skip_failed=...)` | `fail_fast` |
 
 ---
 
 ## Next Steps
 
 - **[Performance Guide]({{ '/en/guides/performance/' | relative_url }})** — Optimize task execution and resource usage
-- **[Scheduling Guide]({{ '/en/guides/scheduling/' | relative_url }})** — Automated pipeline retries at scheduled intervals
-- **[Tracking Guide]({{ '/en/guides/tracking/' | relative_url }})** — Monitor retry metrics in production
-
----
-
-*Failures happen. Retry smart. Track everything.*
+- **[Scheduling Guide]({{ '/en/guides/scheduling/' | relative_url }})** — Run pipelines on a schedule
+- **[Tracking Guide]({{ '/en/guides/tracking/' | relative_url }})** — Follow pipeline and step status

@@ -10,8 +10,10 @@ Version: 1.0.2
 import asyncio
 import logging
 import secrets
+import warnings
 from typing import Any
 
+from taskiq_flow.exceptions import ExperimentalFeatureWarning
 from taskiq_flow.metrics.collector import MetricsCollector
 
 logger = logging.getLogger(__name__)
@@ -22,6 +24,10 @@ class PipelineRetryMiddleware:
     Middleware for handling retries in pipeline execution.
 
     Integrates with TaskIQ's RetryMiddleware for broker-level retries.
+
+    Experimental: this class is not wired into pipeline execution (nothing
+    calls ``on_task_failure``). Configure retries with
+    ``pipeline_task(retries=..., retry_delay=..., retry_backoff=...)`` instead.
     """
 
     def __init__(
@@ -38,6 +44,13 @@ class PipelineRetryMiddleware:
         self.jitter = jitter
         self.max_retry_time = max_retry_time
         self.retry_counts: dict[str, int] = {}
+        warnings.warn(
+            "PipelineRetryMiddleware is experimental and not wired into pipeline "
+            "execution; use pipeline_task(retries=..., retry_delay=..., "
+            "retry_backoff=...) for retries.",
+            ExperimentalFeatureWarning,
+            stacklevel=2,
+        )
 
     async def on_task_failure(
         self,

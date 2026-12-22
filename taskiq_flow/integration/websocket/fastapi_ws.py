@@ -79,7 +79,9 @@ class FastAPIWebSocketManager:
         parts = channel.split(".")
         pipeline_id = parts[1] if len(parts) > 1 else channel
         MetricsCollector().websocket_message(
-            pipeline_id, "out", event.get("type", "event")
+            pipeline_id,
+            "out",
+            event.get("type", "event"),
         )
         await self.channel_registry.broadcast(channel, event)
 

@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Task decorators, pipeline_task, and utility decorators**
 
-> **Version**: {VERSION} | **Module**: `taskiq_flow.decorators`
+> **Version**: {{ site.version }} | **Module**: `taskiq_flow.decorators`
 
 ---
 
@@ -34,12 +34,18 @@ def extract(data: list[str]) -> dict:
 {% endraw %}
 **Parameters**:
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `output` | `str` | Single output key name |
-| `outputs` | `list[str]` | Multiple output keys (for tuple returns) |
-| `inputs` | `list[str]` | Explicit input dependencies (optional, auto-detected) |
-| `description` | `str` | Human-readable description (for documentation) |
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `output` | `str` | required | Output key name |
+| `inputs` | `list[str] \| None` | inferred | Input keys (inferred from the function parameters when omitted) |
+| `retries` | `int` | `0` | Extra attempts after the first one |
+| `retry_delay` | `float` | `1.0` | First retry delay (seconds) |
+| `retry_backoff` | `float` | `2.0` | Delay multiplier per attempt |
+| `retry_jitter` | `bool` | `True` | ±10 % random jitter on each delay |
+| `max_retry_time` | `int` | `300` | Upper bound for all retries (seconds) |
+| `resources` | `dict \| None` | `None` | Resource hints, e.g. `{"estimated_memory_mb": 500}` |
+
+For several outputs use [`@pipeline_task_multi_output`](#pipeline_task_multi_output).
 
 **Usage patterns**:
 
@@ -57,14 +63,18 @@ def process(raw_data: str) -> dict:
 
 {% raw %}
 ```python
+from taskiq_flow import pipeline_task_multi_output
+
 @broker.task
-@pipeline_task(outputs=["features", "metadata"])
-def split_output(audio: np.ndarray) -> tuple[dict, dict]:
-    features = extract_features(audio)
-    metadata = extract_meta(audio)
-    return features, metadata  # unpacked to both outputs
+@pipeline_task_multi_output(outputs={"features": dict, "metadata": dict})
+def split_output(audio: np.ndarray) -> dict:
+    return {
+        "features": extract_features(audio),
+        "metadata": extract_meta(audio),
+    }  # each key becomes an output
 ```
 {% endraw %}
+
 Downstream tasks can consume either output:
 
 {% raw %}
@@ -82,16 +92,16 @@ def describe(metadata: dict): ...  # consumes 'metadata' output
 
 ## @pipeline_task_multi_output
 
-Alias for `@pipeline_task(outputs=[...])`. Provides clarity for multi-output tasks:
+Declares several outputs. `outputs` maps each output name to its type; the task returns a dict with those keys:
 
 {% raw %}
 ```python
 from taskiq_flow import pipeline_task_multi_output
 
 @broker.task
-@pipeline_task_multi_output(outputs=["x", "y"])
-def split(value: int) -> tuple[int, int]:
-    return value // 2, value % 2
+@pipeline_task_multi_output(outputs={"x": int, "y": int})
+def split(value: int) -> dict[str, int]:
+    return {"x": value // 2, "y": value % 2}
 ```
 {% endraw %}
 ---
@@ -110,16 +120,17 @@ outputs = get_task_outputs(extract_task)
 print(outputs)  # ['features']
 ```
 {% endraw %}
-### get_task_inputs(task: Callable) -> list[str]
+### get_pipeline_metadata(task: Callable) -> dict
 
 Get declared input dependencies:
 
 {% raw %}
 ```python
-from taskiq_flow import get_task_inputs
+from taskiq_flow import get_pipeline_metadata
 
-inputs = get_task_inputs(tag_task)
-print(inputs)  # ['features']
+meta = get_pipeline_metadata(tag_task)
+print(meta["inputs"])  # ['features']
+print(meta["output"])  # 'tags'
 ```
 {% endraw %}
 ### is_pipeline_task(task: Callable) -> bool
@@ -134,16 +145,17 @@ if is_pipeline_task(my_func):
     print("This is a pipeline task with output declarations")
 ```
 {% endraw %}
-### resolve_task_dependencies(tasks: list[Callable]) -> dict
+### DAGBuilder.from_tasks(tasks: list[Callable]) -> DAG
 
 Build a dependency map:
 
 {% raw %}
 ```python
-from taskiq_flow import resolve_task_dependencies
+from taskiq_flow import DAGBuilder
 
-deps = resolve_task_dependencies([task_a, task_b, task_c])
-# Returns: {task_a: [], task_b: ['features'], task_c: ['tags']}
+dag = DAGBuilder.from_tasks([task_a, task_b, task_c])
+deps = {n.task_name: [d.task_name for d in n.dependencies] for n in dag.nodes}
+# {'task_a': [], 'task_b': ['task_a'], 'task_c': ['task_b']}
 ```
 {% endraw %}
 ---
@@ -198,19 +210,14 @@ Using `TypedDict` or Pydantic models provides better IDE autocomplete and mypy c
 
 ## Versioning & Metadata
 
-Attach version and other metadata:
+Labels and the task name go on `@broker.task` (taskiq API: `task_name=` and keyword labels):
 
 {% raw %}
 ```python
-@broker.task(
-    name="extract_features_v2",
-    labels={"version": "2.0.0", "experimental": False}
-)
-@pipeline_task(
-    output="features",
-    description="Extract audio features (v2 with improvedtempo estimation)"
-    description="Extract audio features (v2 with improved tempo estimation)"
+@broker.task(task_name="extract_features_v2", version="2.0.0")
+@pipeline_task(output="features")
 def extract(path: str) -> dict:
+    """Extract audio features (v2 with improved tempo estimation)."""
     ...
 ```
 {% endraw %}

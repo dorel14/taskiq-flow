@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Getting up and running with Taskiq-Flow in 5 minutes**
 
-> **Version**: {VERSION} | **Prerequisites**: Python 3.9+, asyncio basics
+> **Version**: {{ site.version }} | **Prerequisites**: Python 3.9+, asyncio basics
 
 ---
 
@@ -347,8 +347,11 @@ pip install "taskiq-flow[brokers]"
 ```
 
 ```python
-from taskiq_flow.broker import RedisStreamBroker
-broker = RedisStreamBroker(redis_url="redis://localhost:6379")  # requires taskiq-flow[brokers]
+from taskiq_redis import RedisAsyncResultBackend, RedisStreamBroker  # taskiq-flow[brokers]
+
+broker = RedisStreamBroker(url="redis://localhost:6379").with_result_backend(
+    RedisAsyncResultBackend("redis://localhost:6379"),
+)
 ```
 
 ### WebSocket Connection Refused

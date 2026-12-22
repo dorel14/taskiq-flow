@@ -38,7 +38,6 @@ from taskiq_flow.visualization.dag_visualizer import DAGVisualizer
 from taskiq_flow.dataflow.dag import DAG
 
 graphe = dag_builder.build()  # retourne un DAG
-visualiseur = DAGVisualizer()
 donnees = visualiseur.to_json(graphe)
 ```
 
@@ -61,7 +60,6 @@ donnees = visualiseur.to_json(graphe)
 ```python
 from taskiq_flow.visualization.dag_visualizer import DAGVisualizer
 
-visualiseur = DAGVisualizer()
 dot = visualiseur.to_dot(graphe, format="png")
 
 with open("pipeline.dot", "w") as f:
@@ -145,9 +143,8 @@ dot_repr = pipeline.visualize_dot()
 # Représentation ASCII (pour terminal/débogage)
 pipeline.print_dag()
 
-# Vérifier si le DAG est valide
-if pipeline.is_dag_valid():
-    print("DAG valide — pas de cycles")
+# Pas de vérification à faire : DataflowPipeline.from_tasks() appelle déjà
+# DAGBuilder.validate_dag() et lève ValueError en cas de cycle ou d'entrée manquante
 ```
 
 ## Utilisation dans FastAPI
@@ -181,7 +178,7 @@ async def get_dag_ascii(pipeline_id: str):
 |--------|-----|
 | JSON pour UI web / API | `pipeline.visualize()` ou `DAGVisualizer.to_json()` |
 | DOT pour Graphviz | `pipeline.visualize_dot()` ou `DAGVisualizer.to_dot()` |
-| ASCII pour terminal | `pipeline.print_dag()` ou `DAGVisualizer.to_ascii()` |
+| ASCII pour terminal | `pipeline.print_dag()` ou `DAGVisualizer.print_ascii(dag)` |
 | Organigramme Mermaid.js | `MermaidGenerator(dag).to_mermaid()` |
 
 > **Note** : Le module `taskiq_flow.renderer_registry` et la fonction `register_renderer()` mentionnés dans la documentation précédente **n'existent pas** dans la base de code. Le rendu de DAG utilise les classes `DAGVisualizer` et `MermaidGenerator` directement — il n'y a pas de registre de rendu unifié.

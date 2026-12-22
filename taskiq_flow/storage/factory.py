@@ -8,6 +8,8 @@ Auteur: SoniqueBay Team
 Version: 1.2.0
 """
 
+from urllib.parse import quote
+
 try:
     import redis
 except ImportError:
@@ -21,7 +23,6 @@ from taskiq_flow.config import TaskiqFlowConfig
 from taskiq_flow.storage.base import BaseCacheAdapter, BaseStorageAdapter
 from taskiq_flow.storage.memory import InMemoryStorageAdapter
 from taskiq_flow.storage.redis import RedisStorageAdapter
-from taskiq_flow.storage.sqlite import SQLiteStorageAdapter
 
 
 class StorageAdapterFactory:
@@ -66,6 +67,12 @@ class StorageAdapterFactory:
             if url is None:
                 url = "redis://localhost:6379"
             return RedisStorageAdapter(redis_url=url, ttl_seconds=ttl)
+
+        if storage_type in {"sqlite", "sqlalchemy"}:
+            # Imported lazily: SQLAlchemy is a slow import most users never need.
+            from taskiq_flow.storage.sqlite import (  # noqa: PLC0415
+                SQLiteStorageAdapter,
+            )
 
         if storage_type == "sqlite":
             sqlite_url = (
@@ -135,7 +142,7 @@ class StorageAdapterFactory:
         if cache_type == "auto" and _has_redis_available():
             # In auto mode, we only use redis if we have a url (from config or broker)
             redis_url_auto: str | None = redis_url or _extract_redis_url_from_broker(
-                None
+                None,
             )
             if redis_url_auto is not None:
                 return RedisCacheAdapter(
@@ -209,18 +216,26 @@ def _extract_redis_url_from_broker(broker: AsyncBroker | None) -> str | None:
     if broker is None:
         return None
 
-    # Try to get URL from broker's url attribute
     broker_url = getattr(broker, "url", None)
-    if broker_url and str(broker_url).startswith("redis://"):
+    if broker_url and str(broker_url).startswith(("redis://", "rediss://")):
         return str(broker_url)
 
-    # Try taskiq_reds
-    try:
-        from taskiq_redis.broker import RedisBroker  # noqa: PLC0415
-
-        if isinstance(broker, RedisBroker):
-            return getattr(broker, "url", None) or "redis://localhost:6379"
-    except ImportError:
-        pass
-
-    return None
+    # taskiq_redis brokers (RedisStreamBroker, ListQueueBroker...) keep no URL,
+    # only a redis-py ConnectionPool: rebuild the URL from its kwargs.
+    # shortcut: drops extra SSL options and unix sockets, pass redis_url for those.
+    pool = getattr(broker, "connection_pool", None)
+    kwargs = getattr(pool, "connection_kwargs", None)
+    if not isinstance(kwargs, dict) or "host" not in kwargs:
+        return None
+    connection_class = getattr(pool, "connection_class", None)
+    is_ssl = getattr(connection_class, "__name__", "") == "SSLConnection"
+    scheme = "rediss" if is_ssl else "redis"
+    username, password = kwargs.get("username"), kwargs.get("password")
+    auth = quote(username or "", safe="")
+    if password:
+        auth += ":" + quote(str(password), safe="")
+    if auth:
+        auth += "@"
+    port = kwargs.get("port", 6379)
+    db = kwargs.get("db", 0)
+    return f"{scheme}://{auth}{kwargs['host']}:{port}/{db}"

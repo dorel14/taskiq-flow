@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Scheduling pipelines with cron and interval triggers**
 
-> **Version**: {VERSION} | **File**: `examples/scheduled_pipeline.py`
+> **Version**: {{ site.version }} | **File**: `examples/scheduled_pipeline.py`
 
 ---
 

@@ -126,7 +126,7 @@ class WebSocketHookBridge:
                 heartbeat_data = {
                     "type": "heartbeat",
                     "timestamp": PipelineEvent(
-                        pipeline_id="system"
+                        pipeline_id="system",
                     ).timestamp.isoformat(),
                 }
                 # Broadcast to a dummy pipeline to test connection
@@ -311,7 +311,8 @@ def get_websocket_bridge(
 
     if manager_id not in _bridge_instances:
         _bridge_instances[manager_id] = WebSocketHookBridge(
-            hook_manager, use_fastapi=use_fastapi
+            hook_manager,
+            use_fastapi=use_fastapi,
         )
 
     return _bridge_instances[manager_id]
@@ -332,9 +333,9 @@ async def start_websocket_server(host: str = "127.0.0.1", port: int = 8765) -> N
     The FastAPI websocket endpoint is mounted via taskiq_flow.api.routes.websocket.
     """
     raise RuntimeError(
-        "picows WebSocket server is removed.\
-        Use FastAPI WebSocket integration instead. "
-        "See taskiq_flow.integration.websocket.fastapi_ws for details."
+        "picows WebSocket server is removed. "
+        "Use FastAPI WebSocket integration instead. "
+        "See taskiq_flow.integration.websocket.fastapi_ws for details.",
     )
 
 

@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Analyse DAG NetworkX : chemin critique, groupes parallèles, export**
 
-> **Version** : {VERSION} | **Fichier** : `examples/dag_visualization_demo.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/dag_visualization_demo.py`
 
 ---
 
@@ -90,21 +90,20 @@ from taskiq_flow.visualization.dag_visualizer import DAGVisualizer
 
 # Construire DAG (statique, sans exécution)
 dag = pipeline.build_dag()
-visualizer = DAGVisualizer(dag)
 
 # 1. Export JSON basique
-json_data = visualizer.to_json()
+json_data = DAGVisualizer.to_json(dag)
 print(f"Nodes: {len(json_data['nodes'])}")
 print(f"Edges: {len(json_data['edges'])}")
 print(f"Is DAG: {not json_data['is_cyclic']}")
 print(f"Ordre topologique: {json_data['topological_order'][:3]}...")
 
 # 2. Détection chemin critique
-critical_path = visualizer.detect_critical_path()
+critical_path = DAGVisualizer.detect_critical_path(dag)
 print(f"Chemin critique: {' -> '.join(critical_path)}")
 
 # 3. Identification groupes parallèles
-parallel_groups = visualizer.find_parallelizable_groups()
+parallel_groups = DAGVisualizer.find_parallelizable_groups(dag)
 print(f"Groupes parallèles: {len(parallel_groups)} niveaux")
 for i, group in enumerate(parallel_groups):
     print(f"  Niveau {i}: {group}")
@@ -143,8 +142,7 @@ flowchart LR
 ### 4. ASCII Art (Terminal)
 
 ```python
-ascii_art = visualizer.visualize_ascii()
-print(ascii_art)
+DAGVisualizer.print_ascii(dag)
 ```
 
 Exemple de sortie :
@@ -166,7 +164,7 @@ Débogage visuel rapide sans outils externes.
 ### 5. Export Graphviz DOT
 
 ```python
-dot = visualizer.to_graphviz()
+dot = DAGVisualizer.to_dot(dag)
 print(dot)
 ```
 
@@ -184,7 +182,7 @@ Graphiques vectoriels pour présentations.
 ### 6. JSON Cytoscape pour Web
 
 ```python
-cytoscape = visualizer.to_cytoscape_json()
+cytoscape = DAGVisualizer.to_cytoscape_json(dag)
 # Contient tableaux nodes[] et edges[] prêts pour Cytoscape.js
 ```
 
@@ -261,9 +259,9 @@ All visualization formats generated successfully!
 | `to_json()` | dict | Réponses API, UIs web |
 | `detect_critical_path()` | list[str] | Identifier tâches goulots d'étranglement |
 | `find_parallelizable_groups()` | list[list[str]] | Optimiser parallélisme |
-| `to_graphviz()` | str | Rendu Graphviz |
+| `to_dot(dag)` | str | Rendu Graphviz |
 | `to_cytoscape_json()` | dict | Visualisation web interactive |
-| `visualize_ascii()` | str | Débogage terminal |
+| `print_ascii(dag)` | None (affiche) | Débogage terminal |
 
 ### Méthodes MermaidGenerator
 

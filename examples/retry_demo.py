@@ -129,7 +129,7 @@ async def demo_error_handling_modes() -> None:
             logger.info(f"  Execution raised: {type(e).__name__}: {e}")
 
     logger.info(
-        "\n\nNote: ErrorHandlingMode.DEAD_LETTER would queue failures for later retry."
+        "\n\nNote: ErrorHandlingMode.DEAD_LETTER would queue failures for later retry.",
     )
 
 
@@ -161,7 +161,7 @@ async def demo_error_aggregation() -> None:
 
     logger.info(
         "\nYou can use PipelineErrorAggregator to analyze failures and "
-        "affected branches."
+        "affected branches.",
     )
 
 

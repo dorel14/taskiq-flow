@@ -19,12 +19,12 @@ redis = pytest.importorskip("redis")
 
 
 @pytest.fixture
-async def redis_cache() -> RedisCacheAdapter:
+async def redis_cache(redis_test_url: str) -> RedisCacheAdapter:
     """Create a Redis cache instance for testing."""
     pytest.importorskip("redis")
 
     try:
-        cache = RedisCacheAdapter("redis://localhost:6379")
+        cache = RedisCacheAdapter(redis_test_url)
         # Test connection
         await cache._redis.ping()
     except Exception as e:
@@ -69,7 +69,8 @@ class TestRedisCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_async_creator(
-        self, redis_cache: RedisCacheAdapter
+        self,
+        redis_cache: RedisCacheAdapter,
     ) -> None:
         """Test get_or_create with async creator."""
 

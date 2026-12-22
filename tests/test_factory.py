@@ -84,7 +84,7 @@ class TestCreateStorageAdapter:
     def test_redis_with_url(self) -> None:
         """Test Redis with explicit URL."""
         adapter = StorageAdapterFactory.create_storage_adapter(
-            redis_url="redis://localhost:6379"
+            redis_url="redis://localhost:6379",
         )
         # This will work if redis is installed (even if Redis is not running)
         # The adapter creation shouldn't fail for URL-based creation
@@ -143,7 +143,7 @@ class TestCreateCacheAdapter:
         """Test Redis cache with explicit URL."""
         mock_has_redis.return_value = True
         adapter = StorageAdapterFactory.create_cache_adapter(
-            redis_url="redis://localhost:6379"
+            redis_url="redis://localhost:6379",
         )
         assert isinstance(adapter, RedisCacheAdapter)
 

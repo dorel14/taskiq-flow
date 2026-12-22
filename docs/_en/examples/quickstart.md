@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Basic sequential pipeline with map, filter, and group operations**
 
-> **Version**: {VERSION} | **File**: `examples/quickstart.py`
+> **Version**: {{ site.version }} | **File**: `examples/quickstart.py`
 
 ---
 

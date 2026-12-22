@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Resource-aware parallelism and execution optimization**
 
-> **Version**: {VERSION} | **Module**: `taskiq_flow.optimization`, `taskiq_flow.optimization.parallel`
+> **Version**: {{ site.version }} | **Module**: `taskiq_flow.optimization`, `taskiq_flow.optimization.parallel`
 
 ---
 

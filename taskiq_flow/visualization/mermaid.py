@@ -8,6 +8,7 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
+import warnings
 from typing import Any
 
 from taskiq_flow.dataflow.dag import DAG
@@ -69,13 +70,13 @@ class MermaidGenerator:
         lines = [f"flowchart {direction}"]
         lines.append("    classDef input fill:#e1f5fe,stroke:#01579b,stroke-width:2px;")
         lines.append(
-            "    classDef process fill:#fff3e0,stroke:#e65100,stroke-width:2px;"
+            "    classDef process fill:#fff3e0,stroke:#e65100,stroke-width:2px;",
         )
         lines.append(
-            "    classDef output fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px;"
+            "    classDef output fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px;",
         )
         lines.append(
-            "    classDef decision fill:#fce4ec,stroke:#880e4f,stroke-width:2px;"
+            "    classDef decision fill:#fce4ec,stroke:#880e4f,stroke-width:2px;",
         )
 
         # Identifier les entrées externes
@@ -99,7 +100,7 @@ class MermaidGenerator:
             if "condition" in task_name_lower or "branch" in task_name_lower:
                 node_class = "decision"
             lines.append(
-                f'    {node.task.task_name}["{node.task.task_name}"]:::{node_class}'
+                f'    {node.task.task_name}["{node.task.task_name}"]:::{node_class}',
             )
 
         # Ajouter les arêtes depuis les entrées externes
@@ -148,12 +149,18 @@ class MermaidGenerator:
         Génère un diagramme Mermaid interactif avec gestionnaires de clic.
 
         Args:
-            include_status: Inclure les informations de statut
+            include_status: Ignoré (déprécié), conservé pour compatibilité
 
         Returns:
             Code HTML/JavaScript pour NiceGUI
 
         """
+        if include_status:
+            warnings.warn(
+                "include_status is ignored and will be removed",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         mermaid_code = self.to_mermaid_with_styling()
 
         return f"""

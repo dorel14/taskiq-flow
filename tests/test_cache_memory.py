@@ -6,6 +6,7 @@ with Dogpile-style locking and TTL support.
 """
 
 import asyncio
+import threading
 import time
 
 import pytest
@@ -37,7 +38,8 @@ class TestInMemoryCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_with_custom_ttl(
-        self, cache: InMemoryCacheAdapter
+        self,
+        cache: InMemoryCacheAdapter,
     ) -> None:
         """Test get_or_create with custom TTL."""
         result = await cache.get_or_create("key_ttl", lambda: 42, ttl_seconds=100)
@@ -45,7 +47,8 @@ class TestInMemoryCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_async_creator(
-        self, cache: InMemoryCacheAdapter
+        self,
+        cache: InMemoryCacheAdapter,
     ) -> None:
         """Test get_or_create with an async creator function."""
 
@@ -58,7 +61,8 @@ class TestInMemoryCacheGetOrCreate:
 
     @pytest.mark.asyncio
     async def test_get_or_create_dogpile_lock(
-        self, cache: InMemoryCacheAdapter
+        self,
+        cache: InMemoryCacheAdapter,
     ) -> None:
         """Test that Dogpile lock prevents duplicate creation."""
         creation_count = 0
@@ -240,6 +244,47 @@ class TestInMemoryCacheConcurrency:
 
         all_results = results[0] + results[1]
         assert all(r is not None for r in all_results)
+
+
+class TestInMemoryCacheAsyncLocking:
+    """Régressions sur le verrouillage asyncio (B1 : blocage de la boucle)."""
+
+    def test_concurrent_async_creators_do_not_block_event_loop(self) -> None:
+        """
+        Deux get_or_create concurrents avec créateur async ne bloquent pas.
+
+        Le scénario tourne dans un thread séparé : en cas de régression,
+        la boucle d'événements est bloquée et même ``wait_for`` ne peut
+        pas se déclencher, d'où le ``join`` avec timeout.
+        """
+        outcome: dict[str, object] = {}
+        calls = 0
+
+        async def scenario() -> None:
+            nonlocal calls
+            cache = InMemoryCacheAdapter()
+
+            async def creator() -> int:
+                nonlocal calls
+                calls += 1
+                await asyncio.sleep(0.05)
+                return 42
+
+            outcome["results"] = await asyncio.gather(
+                cache.get_or_create("k", creator),
+                cache.get_or_create("k", creator),
+                cache.get_or_create("k", creator),
+            )
+            outcome["locks_left"] = len(cache._locks)
+
+        thread = threading.Thread(target=lambda: asyncio.run(scenario()), daemon=True)
+        thread.start()
+        thread.join(timeout=5)
+
+        assert not thread.is_alive(), "event loop blocked by get_or_create"
+        assert outcome["results"] == [42, 42, 42]
+        assert calls == 1  # anti-stampede préservé
+        assert outcome["locks_left"] == 0  # pas de fuite de verrous
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Comprendre les concepts fondamentaux de Taskiq-Flow et son architecture**
 
-> **Version** : {VERSION}
+> **Version** : {{ site.version }}
 
 ---
 

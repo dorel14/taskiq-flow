@@ -8,7 +8,7 @@ color_scheme: dark
 
 **Planification de pipelines avec déclencheurs cron et intervalles**
 
-> **Version** : {VERSION} | **Fichier** : `examples/scheduled_pipeline.py`
+> **Version** : {{ site.version }} | **Fichier** : `examples/scheduled_pipeline.py`
 
 ---
 

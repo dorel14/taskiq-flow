@@ -137,11 +137,11 @@ async def demo_pipeline_with_resources() -> None:
 
     logger.info(
         "\nTaskResourceProfile allows you to annotate\
-            tasks with resource requirements."
+            tasks with resource requirements.",
     )
     logger.info(
         "ResourceAwareExecutor uses these profiles\
-            to compute optimal parallelism."
+            to compute optimal parallelism.",
     )
 
 

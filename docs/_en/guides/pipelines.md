@@ -6,7 +6,7 @@ nav_order: 20
 
 **Sequential and Dataflow pipeline patterns, configurations, and best practices**
 
-> **Version**: {VERSION} | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tasks Guide]({{ '/en/guides/tasks/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
+> **Version**: {{ site.version }} | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tasks Guide]({{ '/en/guides/tasks/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -237,12 +237,11 @@ See [WebSocket Guide]({{ '/en/guides/websocket/' | relative_url }}).
 ### 3.4. Retry & Error Policies
 
 ```python
-pipeline.with_retry(
-    max_attempts=3,
-    delay=1.0,
-    backoff=2.0
-)
-pipeline.on_error("continue")  # or "stop"
+@broker.task
+@pipeline_task(output="data", retries=3, retry_delay=1.0, retry_backoff=2.0)
+async def fetch(url: str) -> dict: ...
+
+pipeline.with_options(fail_fast=False, continue_on_error=True)  # or skip_failed=True
 ```
 
 See [Retry Guide]({{ '/en/guides/retry/' | relative_url }}).
@@ -250,7 +249,8 @@ See [Retry Guide]({{ '/en/guides/retry/' | relative_url }}).
 ### 3.5. Timeouts
 
 ```python
-pipeline.with_timeout(seconds=60)
+@broker.task(timeout=60)  # per-task timeout (taskiq label)
+async def slow_task(): ...
 ```
 
 ---
@@ -266,7 +266,7 @@ pipeline.with_timeout(seconds=60)
 4.  result = await task.wait_result()     # Wait & retrieve
 ```
 
-### 4.2. Reuseability
+### 4.2. Reusability
 
 Pipeline objects are **single-use**. For repeated execution, create a new pipeline or use the `PipelineScheduler`:
 

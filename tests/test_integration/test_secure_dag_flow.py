@@ -100,7 +100,8 @@ def secured_app(
 
     @app.post("/api/pipelines/{pipeline_id}/execute")
     async def execute_pipeline(
-        pipeline_id: str, body: dict[str, Any] | None = None
+        pipeline_id: str,
+        body: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         """Execute a pipeline."""
         return {"status": "executed", "pipeline_id": pipeline_id}

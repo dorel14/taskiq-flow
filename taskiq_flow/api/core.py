@@ -24,10 +24,12 @@ Version: 1.2.0
 import logging
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from slowapi.middleware import SlowAPIMiddleware
+from slowapi.util import get_remote_address
+from starlette.routing import Match
 from taskiq import AsyncBroker
 
 from taskiq_flow.config import TaskiqFlowConfig
@@ -103,6 +105,9 @@ class PipelineVisualizationAPI:
         self.app.state.auth_provider = auth_provider
         self.app.state.authorization = authorization
         self.app.state.rate_limiter = rate_limiter
+        # SlowAPIMiddleware reads app.state.limiter: without it every request
+        # failed with a 500.
+        self.app.state.limiter = rate_limiter.get_limiter()
         self.app.state.audit_logger = audit_logger
 
         # Add HTTPS enforcement middleware (first in chain)
@@ -130,29 +135,30 @@ class PipelineVisualizationAPI:
         )
 
     def _apply_rate_limits(self) -> None:
-        """Apply rate limits from config to all registered API routes."""
-        limiter = self.app.state.rate_limiter.get_limiter()
+        """
+        Enforce the per-endpoint limits of RateLimiter on every API route.
 
-        for route in self.app.routes:
-            # Skip non-API routes (static, docs, openapi)
-            if (
-                not isinstance(route, APIRoute)
-                or not hasattr(route, "endpoint")
-                or route.endpoint is None
-            ):
-                continue
-            if route.path in ("/docs", "/redoc", "/openapi.json", "/favicon.ico"):
-                continue
+        Replacing ``route.endpoint`` after FastAPI built the route has no
+        effect, and slowapi's decorator needs a ``request`` parameter the
+        endpoints do not have: limits are checked in a middleware instead,
+        keyed by client address and route name.
+        """
+        rate_limiter: RateLimiter = self.app.state.rate_limiter
 
-            endpoint_name = route.name or route.endpoint.__name__
-            limit_str = self.app.state.rate_limiter.get_limit(endpoint_name)
-
-            # Wrap endpoint with limit decorator
-            try:
-                limited = limiter.limit(limit_str)(route.endpoint)
-                route.endpoint = limited
-            except Exception as e:
-                logger.warning("Failed to apply rate limit to %s: %s", endpoint_name, e)
+        @self.app.middleware("http")
+        async def enforce_rate_limits(request: Request, call_next: Any) -> Any:
+            for route in self.app.routes:
+                if (
+                    isinstance(route, APIRoute)
+                    and route.matches(request.scope)[0] == Match.FULL
+                ):
+                    if not rate_limiter.hit(route.name, get_remote_address(request)):
+                        return JSONResponse(
+                            status_code=429,
+                            content={"detail": "Rate limit exceeded"},
+                        )
+                    break
+            return await call_next(request)
 
     def _setup_metrics(self) -> None:
         """Configure metrics endpoint if enabled."""
@@ -328,7 +334,8 @@ class PipelineVisualizationAPI:
         """
         self.pipelines[pipeline_id] = pipeline
         register_pipeline(
-            pipeline_id, pipeline
+            pipeline_id,
+            pipeline,
         )  # Also register globally for DAG routes
         logger.info("Added pipeline %s to visualization API", pipeline_id)
 
@@ -346,6 +353,7 @@ class PipelineVisualizationAPI:
 def create_visualization_api(
     broker: AsyncBroker,
     app: FastAPI | None = None,
+    config: TaskiqFlowConfig | None = None,
 ) -> PipelineVisualizationAPI:
     """
     Create a pipeline visualization API.
@@ -353,12 +361,13 @@ def create_visualization_api(
     Args:
         broker: TaskIQ broker instance
         app: Optional FastAPI app instance
+        config: Security/metrics configuration (loaded from env if None)
 
     Returns:
         PipelineVisualizationAPI instance
 
     """
-    return PipelineVisualizationAPI(broker, app)
+    return PipelineVisualizationAPI(broker, app, config)
 
 
 __all__ = [
