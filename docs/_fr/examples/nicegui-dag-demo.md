@@ -23,6 +23,8 @@ Aucune tâche n'est réellement exécutée : les statuts sont simulés. Branchez
 même page sur de vrais statuts (stockage de tracking, hooks...) via
 `status_source`.
 
+![Vue en direct d'un DAG avec NiceGUI]({{ '/assets/nicegui-demo.png' | relative_url }})
+
 ---
 
 ## Ce Que Cet Exemple Montre

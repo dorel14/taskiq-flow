@@ -22,6 +22,8 @@ bar update live.
 No task is really executed: the statuses are simulated. Plug the same page on
 real statuses (your tracking storage, hooks...) through `status_source`.
 
+![Live DAG view with NiceGUI]({{ '/assets/nicegui-demo.png' | relative_url }})
+
 ---
 
 ## What This Example Shows
