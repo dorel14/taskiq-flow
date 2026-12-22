@@ -15,7 +15,7 @@ Version: 1.2.0
 import pytest
 from taskiq import InMemoryBroker
 
-from taskiq_flow import DAGBuilder, DataflowPipeline, pipeline_task
+from taskiq_flow import DAGBuilder, DataflowPipeline, DataflowRegistry, pipeline_task
 from taskiq_flow.dataflow.dag import DAG
 from taskiq_flow.visualization import DAGVisualizer, MermaidGenerator
 
@@ -206,6 +206,28 @@ class TestMermaidGenerator:
         assert "flowchart" in result
         assert "classDef" in result
         assert "task1" in result
+
+    def test_module_task_names_give_valid_ids(self) -> None:
+        """'pkg.mod:func' task names must not end up as Mermaid node ids."""
+        broker = InMemoryBroker()
+        registry = DataflowRegistry()
+        for name, output, inputs in [
+            ("pkg.mod:load", "raw", ["source"]),
+            ("pkg.mod:clean", "cleaned", ["raw"]),
+        ]:
+
+            async def _task(**_: object) -> None:
+                return None
+
+            task = pipeline_task(output=output, inputs=inputs)(
+                broker.task(task_name=name)(_task),
+            )
+            registry.register_task(task, output=output, inputs=inputs)
+        generator = MermaidGenerator(registry.build_dag())
+
+        for code in (generator.to_mermaid(), generator.to_mermaid_with_styling()):
+            assert "pkg_mod_load --> pkg_mod_clean" in code
+            assert 'pkg_mod_load["pkg.mod:load"]' in code
 
     def test_to_mermaid_interactive(self, simple_dag: DAG) -> None:
         """Test interactive Mermaid generation."""

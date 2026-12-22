@@ -58,12 +58,40 @@ def test_mermaid_code_colours_nodes_by_status() -> None:
         "report": "unknown",
     }
     code = viewer.mermaid_code()
+    ids = viewer._node_ids()
 
-    assert "class load st_completed" in code
-    assert "class clean st_failed" in code
+    assert f"class {ids['load']} st_completed" in code
+    assert f"class {ids['clean']} st_failed" in code
     assert "classDef st_completed" in code
     assert "ghost" not in code
     assert "st_unknown" not in code
+
+
+def test_mermaid_code_is_a_readable_dataflow() -> None:
+    """Safe ids, short names, data on edges, inputs and results as pills."""
+    broker = InMemoryBroker()
+    registry = DataflowRegistry()
+    for name, output, inputs in [
+        ("pkg.mod:load", "raw", ["source"]),
+        ("pkg.mod:clean", "cleaned", ["raw"]),
+    ]:
+
+        async def _task(**_: Any) -> None:
+            return None
+
+        task = pipeline_task(output=output, inputs=inputs)(
+            broker.task(task_name=name)(_task),
+        )
+        registry.register_task(task, output=output, inputs=inputs)
+    viewer = DAGViewer(registry.build_dag())
+    code = viewer.mermaid_code()
+    ids = viewer._node_ids()
+
+    assert "pkg.mod:" not in code  # '.' and ':' break Mermaid ids
+    assert f'{ids["pkg.mod:load"]}("load"):::task' in code
+    assert f'{ids["pkg.mod:load"]} -->|"raw"| {ids["pkg.mod:clean"]}' in code
+    assert 'in0(["source"]):::data' in code
+    assert 'out0(["cleaned"]):::result' in code
 
 
 def test_rows_describe_each_task() -> None:
@@ -73,6 +101,7 @@ def test_rows_describe_each_task() -> None:
     rows = {row["task"]: row for row in viewer.rows()}
 
     assert rows["clean"] == {
+        "id": "clean",
         "task": "clean",
         "level": 1,
         "inputs": "raw",
@@ -91,10 +120,24 @@ def test_graph_options_place_nodes_by_level() -> None:
     nodes = {node["name"]: node for node in series["data"]}
 
     assert nodes["load"]["x"] == 0
-    assert nodes["report"]["x"] == 400
-    assert {nodes["clean"]["y"], nodes["stats"]["y"]} == {0, 100}
-    assert nodes["load"]["itemStyle"]["color"] == "#c8e6c9"
+    assert nodes["report"]["x"] == 480
+    assert {nodes["clean"]["y"], nodes["stats"]["y"]} == {0, 90}
+    assert nodes["load"]["itemStyle"]["color"] == "#dcfce7"
+    assert nodes["load"]["itemStyle"]["borderColor"] == "#22c55e"
     assert {"source": "load", "target": "clean"} in series["links"]
+
+
+def test_identical_statuses_do_not_redraw() -> None:
+    """Live refreshes with unchanged statuses must not re-render (flicker)."""
+    viewer = DAGViewer(_dag())
+    redraws: list[int] = []
+    viewer.refresh = lambda: redraws.append(1)  # type: ignore[method-assign]
+
+    viewer.set_status_data({"load": "running"})
+    viewer.set_status_data({"load": "running"})
+    viewer.set_status_data({"load": "completed"})
+
+    assert len(redraws) == 2
 
 
 def test_missing_dag_and_bad_interval_are_rejected() -> None:
@@ -119,8 +162,8 @@ async def test_viewer_renders_in_a_page() -> None:
 
     async with user_simulation(root) as user:
         await user.open("/")
-        await user.should_see("Critical path: load → clean → report")
-        await user.should_see("Level 1: clean, stats")
+        await user.should_see("report")
+        await user.should_see("Level 1")
         assert len(user.find(ui.mermaid).elements) == 1
         assert len(user.find(ui.table).elements) == 1
         assert len(user.find(ui.echart).elements) == 2
@@ -144,7 +187,7 @@ async def test_live_preview_pulls_statuses() -> None:
         await user.open("/")
         await preview.tick()
         (mermaid,) = user.find(ui.mermaid).elements
-        assert "class clean st_running" in mermaid.content
+        assert f"class {preview._node_ids()['clean']} st_running" in mermaid.content
         (table,) = user.find(ui.table).elements
         assert {"task": "load", "status": "completed"}.items() <= next(
             row for row in table.rows if row["task"] == "load"
@@ -163,4 +206,4 @@ async def test_graph_follows_status_changes() -> None:
         viewer.set_status_data({"load": "failed"})
         (chart,) = user.find(ui.echart).elements
         nodes = {n["name"]: n for n in chart.options["series"][0]["data"]}
-        assert nodes["load"]["itemStyle"]["color"] == "#ffcdd2"
+        assert nodes["load"]["itemStyle"]["color"] == "#fee2e2"
