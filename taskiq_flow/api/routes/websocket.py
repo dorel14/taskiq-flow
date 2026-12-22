@@ -8,6 +8,7 @@ Author: SoniqueBay Team
 Version: 1.0.2
 """
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, status
@@ -17,6 +18,8 @@ from taskiq_flow.integration.websocket.fastapi_ws import (
     get_fastapi_ws_manager,
 )
 from taskiq_flow.security.dependencies import get_current_user
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
 
@@ -56,6 +59,10 @@ async def websocket_endpoint(
         try:
             user = await auth_provider.verify(websocket)
         except HTTPException:
+            user = None
+        except Exception:
+            # Fail closed: a broken custom provider must not let the socket through
+            logger.exception("WebSocket auth provider failed")
             user = None
     if (
         user is None

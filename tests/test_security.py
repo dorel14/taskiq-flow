@@ -13,7 +13,10 @@ import os
 
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
+from taskiq_flow.api.routes.websocket import router as ws_router
 from taskiq_flow.config import TaskiqFlowConfig
 from taskiq_flow.security import (
     APIKeyAuthProvider,
@@ -158,6 +161,24 @@ class TestPipelineAuthorization:
             {"roles": [], "pipelines": ["*"]},
             Permission.READ,
         ) == ["*"]
+
+    def test_websocket_closes_when_auth_provider_crashes(self) -> None:
+        """Any auth provider error closes the socket with a policy violation."""
+
+        class BrokenProvider:
+            async def verify(self, _: object) -> dict:
+                raise RuntimeError("backend down")
+
+        app = FastAPI()
+        app.include_router(ws_router)
+        app.state.auth_provider = BrokenProvider()
+        app.state.authorization = PipelineAuthorization()
+        with (
+            pytest.raises(WebSocketDisconnect) as exc,
+            TestClient(app).websocket_connect("/ws/p1") as ws,
+        ):
+            ws.receive_text()
+        assert exc.value.code == 1008
 
     def test_remove_acl(self) -> None:
         """Test removing ACL."""
