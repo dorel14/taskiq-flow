@@ -30,7 +30,7 @@ Ce guide couvre :
 ## Prérequis
 
 ```bash
-pip install "taskiq-flow[brokers]" "fastapi[standard]" uvicorn
+pip install "taskiq-flow[brokers,api,redis]"
 ```
 
 ---

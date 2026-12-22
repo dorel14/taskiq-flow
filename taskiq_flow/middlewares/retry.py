@@ -14,7 +14,6 @@ import warnings
 from typing import Any
 
 from taskiq_flow.exceptions import ExperimentalFeatureWarning
-from taskiq_flow.metrics.collector import MetricsCollector
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +91,9 @@ class PipelineRetryMiddleware:
 
         # Record retry metric
         try:
+            # prometheus-client is optional (extra "metrics"): ImportError lands below
+            from taskiq_flow.metrics.collector import MetricsCollector  # noqa: PLC0415
+
             MetricsCollector().task_retried(task_name, type(error).__name__)
         except Exception:
             logger.debug("Failed to record retry metric (non-critical)")

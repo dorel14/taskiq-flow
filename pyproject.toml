@@ -24,23 +24,30 @@ classifiers = [
 ]
 version = "1.5.0"
 dependencies = [
-  "aiosqlite>=0.22.1",
-  "fastapi>=0.136.1",
-  # "flameprof>=0.4",  # moved to optional profiling
-  "httpx>=0.28.1",
-  "networkx>=3.4.2",
-  "prometheus-client>=0.25.0",
-  "psutil>=5.9",
   "pydantic>=2,<3",
-  "pydantic-settings>=2.14.0",
-  "redis>=5.3.1",
-  "slowapi>=0.1.9",
-  "sqlalchemy[asyncio]>=2.0",
   "taskiq>=0.11.12,<1",
-  "uvicorn>=0.46.0",
 ]
 
 [project.optional-dependencies]
+api = [
+    "fastapi>=0.136.1",
+    "httpx>=0.28.1",
+    "networkx>=3.4.2",
+    "prometheus-client>=0.25.0",
+    "pydantic-settings>=2.14.0",
+    "pyjwt>=2.8",
+    "slowapi>=0.1.9",
+    "uvicorn>=0.46.0",
+]
+viz = ["networkx>=3.4.2"]
+redis = ["redis>=5.3.1"]
+storage = [
+    "aiosqlite>=0.22.1",
+    "pydantic-settings>=2.14.0",
+    "sqlalchemy[asyncio]>=2.0",
+]
+metrics = ["prometheus-client>=0.25.0"]
+resources = ["psutil>=5.9"]
 scheduler = ["apscheduler[sqlalchemy]>=3.11.2"]
 brokers = [
     "taskiq-aio-kafka>=0.3.0",
@@ -71,6 +78,18 @@ dev = [
     "isort>=8.0.1",
 ]
 all = [
+    "fastapi>=0.136.1",
+    "httpx>=0.28.1",
+    "networkx>=3.4.2",
+    "slowapi>=0.1.9",
+    "uvicorn>=0.46.0",
+    "redis>=5.3.1",
+    "aiosqlite>=0.22.1",
+    "pydantic-settings>=2.14.0",
+    "sqlalchemy[asyncio]>=2.0",
+    "prometheus-client>=0.25.0",
+    "psutil>=5.9",
+    "pyjwt>=2.8",
     "taskiq-aio-kafka>=0.3.0",
     "taskiq-aio-pika>=0.6.0",
     "taskiq-redis>=1.0.9",

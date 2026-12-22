@@ -44,6 +44,14 @@ pip install "taskiq-flow[scheduler]"
 
 # Types scientifiques (numpy, xarray, zarr)
 pip install "taskiq-flow[scientific]"
+
+# Extras par fonctionnalité
+pip install "taskiq-flow[api]"        # API de visualisation FastAPI
+pip install "taskiq-flow[viz]"        # analyse de graphe networkx
+pip install "taskiq-flow[redis]"      # cache/stockage/suivi Redis
+pip install "taskiq-flow[storage]"    # stockage SQLite/SQLAlchemy, TaskiqFlowConfig
+pip install "taskiq-flow[metrics]"    # métriques Prometheus
+pip install "taskiq-flow[resources]"  # parallélisme selon les ressources (psutil)
 ```
 
 | Extra | Installe |
@@ -52,8 +60,14 @@ pip install "taskiq-flow[scientific]"
 | `brokers` | `taskiq-aio-kafka`, `taskiq-aio-pika`, `taskiq-redis` |
 | `scheduler` | `apscheduler[sqlalchemy]` (persistance BDD) |
 | `scientific` | `numpy`, `xarray`, `zarr` |
+| `api` | `fastapi`, `slowapi`, `uvicorn`, `httpx`, `networkx`, `pydantic-settings`, `prometheus-client`, `pyjwt` (API de visualisation, WebSocket, limitation de débit) |
+| `viz` | `networkx` (chemin critique, groupes parallèles, `to_networkx`) |
+| `redis` | `redis` (cache, stockage et suivi Redis) |
+| `storage` | `sqlalchemy[asyncio]`, `aiosqlite`, `pydantic-settings` (stockage SQLite, `TaskiqFlowConfig`) |
+| `metrics` | `prometheus-client` (`MetricsCollector`, `MetricsMiddleware`) |
+| `resources` | `psutil` (lecture CPU/mémoire pour `ResourceAwareExecutor`) |
 
-> **Note** : `fastapi` et `uvicorn` sont inclus dans l'installation de base.
+> **Note** : l'installation de base ne dépend que de `taskiq` et `pydantic`. Sans `psutil`, `ResourceAwareExecutor` se replie sur un parallélisme fixe de 4.
 
 > **Sécurité** : les valeurs NumPy et XArray sont stockées en JSON. Les objets Zarr passent par `pickle`, **désactivé par défaut** car désérialiser des données lues dans un Redis/SQLite partagé peut exécuter du code arbitraire. Si tous vos backends sont de confiance, activez-le avec `TASKIQ_FLOW_ALLOW_PICKLE=1` ou `taskiq_flow.serialization.set_allow_pickle(True)`.
 

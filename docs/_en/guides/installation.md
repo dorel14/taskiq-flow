@@ -44,6 +44,14 @@ pip install "taskiq-flow[scheduler]"
 
 # Scientific data types (numpy, xarray, zarr)
 pip install "taskiq-flow[scientific]"
+
+# Feature extras
+pip install "taskiq-flow[api]"        # FastAPI visualization API
+pip install "taskiq-flow[viz]"        # networkx graph analysis
+pip install "taskiq-flow[redis]"      # Redis cache/storage/tracking
+pip install "taskiq-flow[storage]"    # SQLite/SQLAlchemy storage, TaskiqFlowConfig
+pip install "taskiq-flow[metrics]"    # Prometheus metrics
+pip install "taskiq-flow[resources]"  # psutil resource-aware parallelism
 ```
 
 | Extra | Installs |
@@ -52,8 +60,14 @@ pip install "taskiq-flow[scientific]"
 | `brokers` | `taskiq-aio-kafka`, `taskiq-aio-pika`, `taskiq-redis` |
 | `scheduler` | `apscheduler[sqlalchemy]` (DB-backed job persistence) |
 | `scientific` | `numpy`, `xarray`, `zarr` |
+| `api` | `fastapi`, `slowapi`, `uvicorn`, `httpx`, `networkx`, `pydantic-settings`, `prometheus-client`, `pyjwt` (visualization API, WebSocket, rate limiting) |
+| `viz` | `networkx` (critical path, parallel groups, `to_networkx`) |
+| `redis` | `redis` (Redis cache, storage and tracking) |
+| `storage` | `sqlalchemy[asyncio]`, `aiosqlite`, `pydantic-settings` (SQLite storage, `TaskiqFlowConfig`) |
+| `metrics` | `prometheus-client` (`MetricsCollector`, `MetricsMiddleware`) |
+| `resources` | `psutil` (live CPU/memory reading for `ResourceAwareExecutor`) |
 
-> **Note**: `fastapi` and `uvicorn` are included in the core install and are always available.
+> **Note**: the core install only depends on `taskiq` and `pydantic`. Without `psutil`, `ResourceAwareExecutor` falls back to a fixed parallelism of 4.
 
 > **Security**: NumPy and XArray values are stored as plain JSON. Zarr objects are stored with `pickle`, which is **disabled by default** because unpickling data read from a shared Redis/SQLite backend can execute arbitrary code. If every backend is trusted, enable it with `TASKIQ_FLOW_ALLOW_PICKLE=1` or `taskiq_flow.serialization.set_allow_pickle(True)`.
 
