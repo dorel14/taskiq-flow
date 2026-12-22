@@ -8,6 +8,7 @@ Auteur: SoniqueBay Team
 Version: 1.2.0
 """
 
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 try:
@@ -19,10 +20,12 @@ from taskiq import AsyncBroker
 
 from taskiq_flow.cache.memory import InMemoryCacheAdapter
 from taskiq_flow.cache.redis import RedisCacheAdapter
-from taskiq_flow.config import TaskiqFlowConfig
 from taskiq_flow.storage.base import BaseCacheAdapter, BaseStorageAdapter
 from taskiq_flow.storage.memory import InMemoryStorageAdapter
 from taskiq_flow.storage.redis import RedisStorageAdapter
+
+if TYPE_CHECKING:  # config pulls pydantic-settings (extra "storage")
+    from taskiq_flow.config import TaskiqFlowConfig
 
 
 class StorageAdapterFactory:
@@ -30,7 +33,7 @@ class StorageAdapterFactory:
 
     @staticmethod
     def create_storage_adapter(
-        config: TaskiqFlowConfig | None = None,
+        config: "TaskiqFlowConfig | None" = None,
         broker: AsyncBroker | None = None,
         redis_url: str | None = None,
         ttl_seconds: int = 3600,
@@ -102,7 +105,7 @@ class StorageAdapterFactory:
 
     @staticmethod
     def create_cache_adapter(
-        config: TaskiqFlowConfig | None = None,
+        config: "TaskiqFlowConfig | None" = None,
         redis_url: str | None = None,
         default_ttl: int = 3600,
         lock_timeout: int = 10,
@@ -159,7 +162,7 @@ class StorageAdapterFactory:
 
     @staticmethod
     def create_default_middlewares(
-        config: TaskiqFlowConfig | None = None,
+        config: "TaskiqFlowConfig | None" = None,
         broker: AsyncBroker | None = None,
     ) -> dict[str, object]:
         """

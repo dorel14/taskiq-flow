@@ -135,7 +135,7 @@ keys = await storage.keys("pipeline:run42:*")
 | JSON serialization |  Automatic via `json.dumps/loads` |
 | Distributed sharing |  All workers share the same Redis |
 | Persistent across restarts |  (as long as Redis persists) |
-| Dependency | `pip install redis` |
+| Dependency | `pip install "taskiq-flow[redis]"` |
 
 ---
 

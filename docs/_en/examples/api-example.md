@@ -24,7 +24,7 @@ This comprehensive example demonstrates how to build a production-ready REST API
 
 **Prerequisites**: Install FastAPI and uvicorn:
 ```bash
-pip install fastapi uvicorn[standard]
+pip install "taskiq-flow[api]"
 ```
 
 ---

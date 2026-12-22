@@ -9,7 +9,6 @@ Author: SoniqueBay Team
 Version: 1.0.2
 """
 
-import psutil
 from pydantic import BaseModel
 
 
@@ -81,6 +80,8 @@ class ResourceAwareExecutor:
 
         """
         try:
+            import psutil  # noqa: PLC0415  # optional (extra "resources")
+
             cpu_available = 100 - psutil.cpu_percent(interval=0.1)
             memory = psutil.virtual_memory()
             memory_available = memory.available / (1024 * 1024)  # MB

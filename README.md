@@ -50,6 +50,14 @@ Install with optional features:
 # Core only (recommended for minimal installs)
 pip install taskiq-flow
 
+# Core only needs taskiq + pydantic. Pick the features you use:
+pip install "taskiq-flow[api]"        # FastAPI visualization API, rate limiting
+pip install "taskiq-flow[viz]"        # networkx graph analysis (critical path...)
+pip install "taskiq-flow[redis]"      # Redis cache/storage/tracking
+pip install "taskiq-flow[storage]"    # SQLite/SQLAlchemy storage, TaskiqFlowConfig
+pip install "taskiq-flow[metrics]"    # Prometheus metrics
+pip install "taskiq-flow[resources]"  # psutil-based resource-aware parallelism
+
 # Brokers support (Kafka + RabbitMQ + Redis)
 pip install "taskiq-flow[brokers]"
 
@@ -484,7 +492,7 @@ TaskIQ Flow includes a FastAPI-based REST API for pipeline visualization, manage
 Install FastAPI and uvicorn if you haven't already:
 
 ```bash
-pip install fastapi uvicorn[standard]
+pip install "taskiq-flow[api]"
 ```
 
 Then create your API server:

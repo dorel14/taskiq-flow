@@ -36,13 +36,14 @@ Both implement the `TaskiqMiddleware` lifecycle (`pre_execute`, `post_save`) and
 
 ### Installation
 
-No extra install required — included in `taskiq-flow`.
+In-memory cache needs no extra install.
 
 ```bash
 # For Redis backend
-pip install redis
+pip install "taskiq-flow[redis]"
 
-# SQLite backend included via aiosqlite (bundled)
+# For SQLite backend
+pip install "taskiq-flow[storage]"
 ```
 
 ### Basic Usage

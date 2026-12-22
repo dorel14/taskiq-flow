@@ -11,7 +11,7 @@ Version: 1.0.2
 """
 
 import logging
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pydantic
 from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
@@ -26,12 +26,11 @@ from taskiq_flow.hooks.events import (
     StepErrorEvent,
     StepStartEvent,
 )
-from taskiq_flow.integration.websocket.fastapi_ws import (
-    get_fastapi_ws_manager,
-)
-from taskiq_flow.metrics.collector import MetricsCollector
 from taskiq_flow.pipeliner import DumpedStep
 from taskiq_flow.steps import parse_step
+
+if TYPE_CHECKING:
+    from taskiq_flow.metrics.collector import MetricsCollector
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +53,7 @@ class PipelineMiddleware(TaskiqMiddleware):
         self,
         tracking_manager: Any = None,
         hook_manager: Any = None,
-        metrics_collector: MetricsCollector | None = None,
+        metrics_collector: "MetricsCollector | None" = None,
     ) -> None:
         self.tracking_manager = tracking_manager
         self.hook_manager = hook_manager
@@ -530,6 +529,11 @@ class TransportMiddleware:
     def _try_fastapi_websocket(self) -> bool:
         """Try to create FastAPI WebSocket transport."""
         try:
+            # fastapi is optional (extra "api")
+            from taskiq_flow.integration.websocket.fastapi_ws import (  # noqa: PLC0415
+                get_fastapi_ws_manager,
+            )
+
             manager = get_fastapi_ws_manager()
             self._fastapi_manager = manager
             return True
