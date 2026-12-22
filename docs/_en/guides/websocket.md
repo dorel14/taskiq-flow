@@ -375,7 +375,7 @@ async def ws_endpoint(websocket: WebSocket, pipeline_id: str):
     await fastapi_websocket_endpoint(websocket, pipeline_id)
 ```
 
-> **Prerequisite**: Install FastAPI: `pip install fastapi uvicorn`.
+> **Prerequisite**: Install the `[api]` extra: `pip install "taskiq-flow[api]"`.
 
 The WebSocket URL is tied to your FastAPI server address:
 

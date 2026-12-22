@@ -30,7 +30,7 @@ This example covers:
 ## Prerequisites
 
 ```bash
-pip install "taskiq-flow[brokers]" fastapi uvicorn
+pip install "taskiq-flow[brokers,api,redis]"
 ```
 
 ---

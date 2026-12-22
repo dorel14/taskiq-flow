@@ -10,8 +10,6 @@ Version: 1.0.2
 
 from typing import Any
 
-import networkx as nx
-
 from taskiq_flow.dataflow.dag import DAG
 
 
@@ -67,6 +65,8 @@ class DAGVisualizer:
             Dictionnaire sérialisable en JSON avec métadonnées
 
         """
+        import networkx as nx  # noqa: PLC0415  # optional (extra "viz")
+
         base_json = DAGVisualizer.to_json(dag)
         graph = DAGVisualizer.to_networkx(dag)
         base_json["is_cyclic"] = not nx.is_directed_acyclic_graph(graph)
@@ -129,6 +129,8 @@ class DAGVisualizer:
             ValueError: Si le DAG contient des cycles
 
         """
+        import networkx as nx  # noqa: PLC0415  # optional (extra "viz")
+
         graph = nx.DiGraph()
         for node in dag.nodes:
             graph.add_node(node.task.task_name, level=node.level)
@@ -170,6 +172,8 @@ class DAGVisualizer:
             ValueError: Si le DAG contient des cycles
 
         """
+        import networkx as nx  # noqa: PLC0415  # optional (extra "viz")
+
         graph = nx.DiGraph()
         for node in dag.nodes:
             graph.add_node(node.task.task_name, level=node.level)
@@ -207,6 +211,8 @@ class DAGVisualizer:
             NetworkX DiGraph object
 
         """
+        import networkx as nx  # noqa: PLC0415  # optional (extra "viz")
+
         graph = nx.DiGraph()
 
         for node in dag.nodes:

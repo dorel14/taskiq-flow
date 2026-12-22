@@ -376,7 +376,7 @@ async def ws_endpoint(websocket: WebSocket, pipeline_id: str):
     await fastapi_websocket_endpoint(websocket, pipeline_id)
 ```
 
-> **Prérequis** : Installer FastAPI avec : `pip install "fastapi[standard]"`.
+> **Prérequis** : Installer l'extra `[api]` : `pip install "taskiq-flow[api]"`.
 
 ### 6.2. CORS et En-têtes de Sécurité
 
