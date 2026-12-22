@@ -167,6 +167,15 @@ class TestRedisStorageCleanup:
         # Note: Redis cleanup behavior may vary, we just verify it doesn't raise
         await redis_storage.cleanup(ttl_seconds=10)
 
+    @pytest.mark.asyncio
+    async def test_cleanup_counts_keys_given_a_ttl(
+        self,
+        redis_storage: RedisStorageAdapter,
+    ) -> None:
+        """Keys without a TTL get one, and cleanup() reports how many."""
+        await redis_storage._redis.set(redis_storage._full_key("no_ttl"), "v")
+        assert await redis_storage.cleanup(ttl_seconds=10) == 1
+
 
 class TestRedisStorageAdapterInit:
     """Tests for RedisStorageAdapter initialization."""
