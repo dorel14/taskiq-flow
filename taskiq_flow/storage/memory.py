@@ -9,7 +9,7 @@ Version: 1.2.0
 
 import asyncio
 import fnmatch
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from taskiq_flow.storage.base import BaseStorageAdapter, StorageEntry
@@ -43,7 +43,7 @@ class InMemoryStorageAdapter(BaseStorageAdapter):
         async with self._lock:
             expires_at = None
             if ttl_seconds is not None:
-                expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)
+                expires_at = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
             self._pipelines[key] = StorageEntry(
                 key=key,
                 value=value,
@@ -84,7 +84,7 @@ class InMemoryStorageAdapter(BaseStorageAdapter):
 
     def _cleanup_expired_no_lock(self) -> int:
         """Nettoie les entrées expirées (doit être appelé sous lock)."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         to_remove = [
             key
             for key, entry in self._pipelines.items()

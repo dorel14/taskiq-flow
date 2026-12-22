@@ -1,7 +1,7 @@
 # mypy: disable-error-code=no-untyped-def
 """Tests for pipeline storage implementations."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -156,7 +156,7 @@ async def test_cleanup_old(storage) -> None:
 
     # Manually set finished_at to old time
     status = await storage.get_pipeline_status("test_pipe")
-    old_time = datetime.now(timezone.utc) - timedelta(hours=2)
+    old_time = datetime.now(UTC) - timedelta(hours=2)
     status.finished_at = old_time
 
     # Cleanup with 1 second TTL (finished_at is 2 hours old, so it should be removed)
@@ -174,7 +174,7 @@ async def test_old_pipelines_are_dropped_automatically() -> None:
     storage = InMemoryPipelineStorage(ttl_seconds=60)
     await storage.create_pipeline("old", 1)
     await storage.complete_pipeline("old", "done")
-    storage._pipelines["old"].finished_at = datetime.now(timezone.utc) - timedelta(
+    storage._pipelines["old"].finished_at = datetime.now(UTC) - timedelta(
         hours=2,
     )
     storage._last_cleanup -= storage.CLEANUP_INTERVAL  # next create may clean

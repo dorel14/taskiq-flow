@@ -11,7 +11,6 @@ Version: 1.0.2
 
 from enum import StrEnum
 
-
 from taskiq import AsyncBroker
 from taskiq.brokers.inmemory_broker import InMemoryBroker
 from taskiq.brokers.shared_broker import AsyncSharedBroker

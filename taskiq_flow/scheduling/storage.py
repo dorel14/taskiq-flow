@@ -11,7 +11,7 @@ Version: 1.2.0
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import BaseModel, Field
@@ -74,8 +74,8 @@ class SchedulerJob(BaseModel):
     enabled: bool = True
     last_run: datetime | None = None
     next_run: datetime | None = None
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class PipelineExecution(BaseModel):
@@ -84,7 +84,7 @@ class PipelineExecution(BaseModel):
     job_id: str
     pipeline_id: str
     status: str
-    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = None
     duration_seconds: float | None = None
     result: str | None = None
@@ -110,8 +110,8 @@ if SQLALCHEMY_AVAILABLE:
         enabled = Column(Boolean, default=True)
         last_run = Column(DateTime, nullable=True)
         next_run = Column(DateTime, nullable=True)
-        created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-        updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+        created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+        updated_at = Column(DateTime, default=lambda: datetime.now(UTC))
 
     class PipelineExecutionModel(Base):
         """SQLAlchemy model for pipeline execution history."""
@@ -216,8 +216,8 @@ if SQLALCHEMY_AVAILABLE:
                     enabled=value.get("enabled", True),
                     last_run=value.get("last_run"),
                     next_run=value.get("next_run"),
-                    created_at=value.get("created_at", datetime.now(timezone.utc)),
-                    updated_at=value.get("updated_at", datetime.now(timezone.utc)),
+                    created_at=value.get("created_at", datetime.now(UTC)),
+                    updated_at=value.get("updated_at", datetime.now(UTC)),
                 )
                 if self.is_async:
                     async with self._async_session_factory() as session:
@@ -284,19 +284,19 @@ if SQLALCHEMY_AVAILABLE:
 
         async def cleanup(self, ttl_seconds: int = 3600) -> int:
             """Clean up old job entries."""
-            cutoff = datetime.now(timezone.utc).timestamp() - ttl_seconds
+            cutoff = datetime.now(UTC).timestamp() - ttl_seconds
             if self.is_async:
                 async with self._async_session_factory() as session:
                     result = await session.execute(
                         delete(SchedulerJobModel).where(
                             (SchedulerJobModel.created_at)
-                            < datetime.fromtimestamp(cutoff, tz=timezone.utc),
+                            < datetime.fromtimestamp(cutoff, tz=UTC),
                         ),
                     )
                     await session.commit()
                     return cast(CursorResult[Any], result).rowcount
             else:
-                cutoff_dt = datetime.fromtimestamp(cutoff, tz=timezone.utc)
+                cutoff_dt = datetime.fromtimestamp(cutoff, tz=UTC)
                 with self._sync_session_factory() as session:
                     count: int = (
                         session.query(SchedulerJobModel)

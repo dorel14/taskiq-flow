@@ -13,7 +13,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 try:
@@ -87,7 +87,7 @@ class RedisPipelineStorage(PipelineStorage):
                 "status": PipelineStatus.PENDING.value,
                 "total_steps": total_steps,
                 "current_step": 0,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": datetime.now(UTC).isoformat(),
             }
 
             # Initialize steps list with default values
@@ -103,7 +103,7 @@ class RedisPipelineStorage(PipelineStorage):
                 initial_steps.append(json.dumps(step_data))
 
             # Add to pipeline index with timestamp as score
-            created_timestamp = datetime.now(timezone.utc).timestamp()
+            created_timestamp = datetime.now(UTC).timestamp()
 
             async with self.redis.pipeline() as pipe:
                 pipe.hset(pipeline_key, mapping=pipeline_data)
@@ -124,7 +124,7 @@ class RedisPipelineStorage(PipelineStorage):
         """Mark pipeline as started."""
         try:
             pipeline_key = f"pipe:{pipeline_id}"
-            started_at = datetime.now(timezone.utc).isoformat()
+            started_at = datetime.now(UTC).isoformat()
 
             await self.redis.hset(  # type: ignore[misc]
                 pipeline_key,
@@ -142,7 +142,7 @@ class RedisPipelineStorage(PipelineStorage):
         """Mark pipeline as completed with result."""
         try:
             pipeline_key = f"pipe:{pipeline_id}"
-            finished_at = datetime.now(timezone.utc).isoformat()
+            finished_at = datetime.now(UTC).isoformat()
 
             await self.redis.hset(  # type: ignore[misc]
                 pipeline_key,
@@ -163,7 +163,7 @@ class RedisPipelineStorage(PipelineStorage):
         """Mark pipeline as failed with error."""
         try:
             pipeline_key = f"pipe:{pipeline_id}"
-            finished_at = datetime.now(timezone.utc).isoformat()
+            finished_at = datetime.now(UTC).isoformat()
 
             await self.redis.hset(  # type: ignore[misc]
                 pipeline_key,
@@ -193,7 +193,7 @@ class RedisPipelineStorage(PipelineStorage):
                 "task_name": task_name,
                 "task_id": task_id,
                 "status": StepStatus.RUNNING.value,
-                "started_at": datetime.now(timezone.utc).isoformat(),
+                "started_at": datetime.now(UTC).isoformat(),
                 "finished_at": None,
                 "retries": 0,
                 "error": None,
@@ -221,7 +221,7 @@ class RedisPipelineStorage(PipelineStorage):
         if step_json:
             step_data = json.loads(step_json)
             step_data["status"] = StepStatus.COMPLETED.value
-            step_data["finished_at"] = datetime.now(timezone.utc).isoformat()
+            step_data["finished_at"] = datetime.now(UTC).isoformat()
             await self.redis.lset(  # type: ignore[misc]
                 steps_key,
                 step_index,
@@ -238,7 +238,7 @@ class RedisPipelineStorage(PipelineStorage):
         if step_json:
             step_data = json.loads(step_json)
             step_data["status"] = StepStatus.FAILED.value
-            step_data["finished_at"] = datetime.now(timezone.utc).isoformat()
+            step_data["finished_at"] = datetime.now(UTC).isoformat()
             step_data["error"] = error
             await self.redis.lset(  # type: ignore[misc]
                 steps_key,
@@ -302,10 +302,10 @@ class RedisPipelineStorage(PipelineStorage):
             created_at = (
                 datetime.fromisoformat(pipeline_data["created_at"])
                 if pipeline_data.get("created_at")
-                else datetime.now(timezone.utc)
+                else datetime.now(UTC)
             )
         except ValueError:
-            created_at = datetime.now(timezone.utc)
+            created_at = datetime.now(UTC)
 
         try:
             started_at = (
@@ -375,7 +375,7 @@ class RedisPipelineStorage(PipelineStorage):
         """Clean up old pipeline data and update index."""
         try:
             # Calculate cutoff timestamp
-            cutoff_timestamp = datetime.now(timezone.utc).timestamp() - ttl_seconds
+            cutoff_timestamp = datetime.now(UTC).timestamp() - ttl_seconds
 
             # Remove old entries from index
             removed_count = cast(

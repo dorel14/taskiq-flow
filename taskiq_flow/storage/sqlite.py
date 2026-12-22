@@ -12,7 +12,7 @@ Version: 1.2.0
 import asyncio
 import fnmatch
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from sqlalchemy import DateTime, Integer, String, Text, create_engine, delete, select
@@ -43,7 +43,7 @@ class KVStoreModel(_Base):
     value: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     metadata_field: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -124,7 +124,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     if row is None:
                         return None
                     if row.expires_at is not None and row.expires_at < datetime.now(
-                        timezone.utc,
+                        UTC,
                     ).replace(tzinfo=None):
                         await session.delete(row)
                         await session.commit()
@@ -136,7 +136,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     if row is None:
                         return None
                     if row.expires_at is not None and row.expires_at < datetime.now(
-                        timezone.utc,
+                        UTC,
                     ).replace(tzinfo=None):
                         session.delete(row)
                         session.commit()
@@ -158,7 +158,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
             expires_at: datetime | None = None
             if ttl_seconds is not None and ttl_seconds > 0:
                 # Store UTC time as naive datetime for SQLite
-                expires_at = datetime.now(timezone.utc).replace(
+                expires_at = datetime.now(UTC).replace(
                     tzinfo=None,
                 ) + timedelta(seconds=ttl_seconds)
 
@@ -230,7 +230,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                         select(KVStoreModel.key).where(
                             KVStoreModel.key == key,
                             (KVStoreModel.expires_at.is_(None))
-                            | (KVStoreModel.expires_at > datetime.now(timezone.utc)),
+                            | (KVStoreModel.expires_at > datetime.now(UTC)),
                         ),
                     )
                     return result.scalar() is not None
@@ -240,7 +240,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     .filter_by(key=key)
                     .filter(
                         (KVStoreModel.expires_at.is_(None))
-                        | (KVStoreModel.expires_at > datetime.now(timezone.utc)),
+                        | (KVStoreModel.expires_at > datetime.now(UTC)),
                     )
                     .first()
                     is not None
@@ -257,7 +257,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                     result = await session.execute(
                         select(KVStoreModel.key).where(
                             KVStoreModel.expires_at.is_(None)
-                            | (KVStoreModel.expires_at > datetime.now(timezone.utc)),
+                            | (KVStoreModel.expires_at > datetime.now(UTC)),
                         ),
                     )
                     all_keys = [r[0] for r in result.all()]
@@ -269,7 +269,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
                             (KVStoreModel.expires_at.is_(None))
                             | (
                                 KVStoreModel.expires_at
-                                > datetime.now(timezone.utc).replace(tzinfo=None)
+                                > datetime.now(UTC).replace(tzinfo=None)
                             ),
                         )
                     ]
@@ -286,7 +286,7 @@ class SQLiteStorageAdapter(BaseStorageAdapter):
         try:
             # Remove all expired entries (ttl_seconds ignored for
             # compatibility with MemoryStorageAdapter)
-            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            now = datetime.now(UTC).replace(tzinfo=None)
             count: int = 0
 
             if self.async_mode:
