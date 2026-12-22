@@ -10,7 +10,7 @@ nav_order: 11
 
 ## Prérequis
 
-- **Python** ≥3.10
+- **Python** ≥3.11
 - **pip** (gestionnaire de paquets Python)
 - Optionnel : **Redis** (pour le suivi/stockage distribué)
 
