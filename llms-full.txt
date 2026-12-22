@@ -7774,7 +7774,7 @@ In-depth guides covering all Taskiq-Flow features.
 
 ## Prerequisites
 
-- **Python** ≥3.10
+- **Python** ≥3.11
 - **pip** (Python package installer)
 - Optional: **Redis** (for distributed tracking/storage)
 
@@ -12073,7 +12073,7 @@ Welcome to the English documentation for **Taskiq-Flow**.
 
 **Getting up and running with Taskiq-Flow in 5 minutes**
 
-> **Version**: 1.3.1 | **Prerequisites**: Python 3.9+, asyncio basics
+> **Version**: 1.3.1 | **Prerequisites**: Python 3.11+, asyncio basics
 
 ---
 
@@ -20081,7 +20081,7 @@ Guides détaillés couvrant toutes les fonctionnalités de Taskiq-Flow.
 
 ## Prérequis
 
-- **Python** ≥3.10
+- **Python** ≥3.11
 - **pip** (gestionnaire de paquets Python)
 - Optionnel : **Redis** (pour le suivi/stockage distribué)
 
@@ -23948,7 +23948,7 @@ Bienvenue dans la documentation française de **Taskiq-Flow**.
 
 **Se familiariser avec Taskiq-Flow en 5 minutes**
 
-> **Version** : 1.3.1 | **Prérequis** : Python 3.9+, bases d'asyncio
+> **Version** : 1.3.1 | **Prérequis** : Python 3.11+, bases d'asyncio
 
 ---
 
