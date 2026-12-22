@@ -64,6 +64,7 @@ class DAGViewer:
         self.status_data: dict[str, Any] = {}
         self._mermaid: Any = None
         self._table: Any = None
+        self._graph: Any = None
 
     # --- content -----------------------------------------------------------
 
@@ -122,7 +123,7 @@ class DAGViewer:
         self.refresh()
 
     def refresh(self) -> None:
-        """Redraw the rendered diagram and table from the current state."""
+        """Redraw the rendered diagram, table and graph from the current state."""
         if self.dag is None:
             return
         if self._mermaid is not None:
@@ -130,6 +131,10 @@ class DAGViewer:
         if self._table is not None:
             self._table.rows = self.rows()
             self._table.update()
+        if self._graph is not None:
+            self._graph.options.clear()
+            self._graph.options.update(self.graph_options())
+            self._graph.update()
 
     # --- rendering ---------------------------------------------------------
 
@@ -210,7 +215,8 @@ class DAGViewer:
 
         Drawn with ECharts, which NiceGUI bundles.
         """
-        return ui.echart(self.graph_options()).classes("w-full h-96")
+        self._graph = ui.echart(self.graph_options()).classes("w-full h-96")
+        return self._graph
 
     def render_with_cytoscape(self) -> Any:
         """Alias of :meth:`render_graph` (the graph is drawn with ECharts)."""

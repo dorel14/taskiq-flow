@@ -151,3 +151,16 @@ async def test_live_preview_pulls_statuses() -> None:
         ).items()
         preview.stop()
         assert preview._timer is None
+
+
+@pytest.mark.asyncio
+async def test_graph_follows_status_changes() -> None:
+    """set_status_data() recolours the ECharts graph, not only the diagram."""
+    viewer = DAGViewer(_dag())
+
+    async with user_simulation(viewer.render_graph) as user:
+        await user.open("/")
+        viewer.set_status_data({"load": "failed"})
+        (chart,) = user.find(ui.echart).elements
+        nodes = {n["name"]: n for n in chart.options["series"][0]["data"]}
+        assert nodes["load"]["itemStyle"]["color"] == "#ffcdd2"

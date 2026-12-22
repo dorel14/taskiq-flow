@@ -20,4 +20,10 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__all__ = ["DAGViewer", "LiveDAGPreview", "MermaidGenerator", "view_dag"]
+__all__ = [
+    "STATUS_STYLES",
+    "DAGViewer",
+    "LiveDAGPreview",
+    "MermaidGenerator",
+    "view_dag",
+]
