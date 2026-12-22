@@ -146,6 +146,19 @@ class TestPipelineAuthorization:
         assert "pipeline1" in allowed
         assert "pipeline2" not in allowed
 
+    def test_get_allowed_pipelines_matches_can(self) -> None:
+        """Global "*" ACL roles and pipeline wildcards count, as in can()."""
+        authz = PipelineAuthorization()
+        authz.set_acl("pipeline1", Permission.READ, ["user"])
+        authz.set_acl("*", Permission.READ, ["auditor"])
+
+        allowed = authz.get_allowed_pipelines({"roles": ["auditor"]}, Permission.READ)
+        assert "pipeline1" in allowed
+        assert authz.get_allowed_pipelines(
+            {"roles": [], "pipelines": ["*"]},
+            Permission.READ,
+        ) == ["*"]
+
     def test_remove_acl(self) -> None:
         """Test removing ACL."""
         authz = PipelineAuthorization()
