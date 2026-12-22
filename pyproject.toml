@@ -57,6 +57,7 @@ profiling = [
     "flameprof>=0.4",
     "py-spy>=0.3.8",
 ]
+nicegui = ["nicegui>=4.2,<5"]
 dev = [
     "anyio>=4",
     "mypy>=1.8,<2",
