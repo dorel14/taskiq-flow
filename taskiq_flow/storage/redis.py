@@ -9,7 +9,7 @@ Version: 1.2.0
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 try:
@@ -87,7 +87,7 @@ class RedisStorageAdapter(BaseStorageAdapter):
             entry = StorageEntry(
                 key=key,
                 value=value,
-                expires_at=datetime.now(timezone.utc) + timedelta(seconds=ttl),
+                expires_at=datetime.now(UTC) + timedelta(seconds=ttl),
             )
             payload = {
                 "key": entry.key,

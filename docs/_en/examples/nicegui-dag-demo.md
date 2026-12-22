@@ -132,19 +132,45 @@ def dag_viewer_page() -> None:
     ui.label("Data Processing Pipeline").style("font-size: 18px;")
     ui.separator()
 
-    if mermaid_diagram_global:
-        ui.markdown(f"""```mermaid\n{mermaid_diagram_global}\n```""")
-    else:
+    if dag_global is None:
         ui.label("No DAG to display").style("color: red;")
+        return
+
+    viewer = view_dag(dag_global)  # Mermaid diagram + details table
 
     ui.separator()
     ui.label("DAG Statistics:").style("font-weight: bold;")
+    viewer.render_critical_path()
+    viewer.render_parallel_groups()
 
 ui.run(title="TaskIQ Flow DAG Viewer", port=8080)
 ```
 
-NiceGUI renders `ui.markdown()` content server-side, and Mermaid.js is loaded
-client-side to render the diagram in the browser.
+`view_dag()` renders the Mermaid diagram (drawn by Mermaid.js in the browser)
+and a details table; clicking a node shows its inputs, output and status.
+
+### DAGViewer components
+
+`taskiq_flow.integration.nicegui` (extra: `pip install "taskiq-flow[nicegui]"`)
+ships ready-made components; call them inside a `@ui.page`:
+
+| Component | What it renders |
+|-----------|-----------------|
+| `view_dag(dag, interactive=True)` | Mermaid diagram + details table (click a node for its details); returns the `DAGViewer` |
+| `DAGViewer(dag).render_mermaid()` | Mermaid diagram only |
+| `DAGViewer.render_graph()` | Zoomable graph (ECharts), one column per level; `render_with_cytoscape()` is an alias |
+| `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Longest dependency chain / tasks runnable together |
+| `DAGViewer.set_status_data({"task": "running"})` | Colours nodes: pending, running, completed, failed, skipped |
+| `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Same view, refreshed on a timer from `status_source` (sync or async) |
+
+```python
+from taskiq_flow.integration.nicegui import LiveDAGPreview
+
+@ui.page("/live")
+def live() -> None:
+    preview = LiveDAGPreview(update_interval=2, status_source=get_statuses)
+    preview.start(dag)
+```
 
 ---
 
@@ -202,7 +228,7 @@ Orientation values:
 ### Prerequisites
 
 ```bash
-pip install nicegui "taskiq-flow[all]"
+pip install "taskiq-flow[nicegui]"
 ```
 
 ### Option 1 — Build DAG and start NiceGUI
@@ -249,7 +275,7 @@ NiceGUI app (`run_nicegui_app()`) because:
 |------|----------|
 | `MermaidGenerator` | Static diagrams (docs, wikis, README) |
 | `DAGVisualizer` | NetworkX-based analysis, JSON/DOT/ Cytoscape exports |
-| `DAGViewer` (NiceGUI) | Experimental placeholder, not implemented yet (raises `NotImplementedError`) |
+| `DAGViewer` (NiceGUI) | Diagram, details table, live status colours (`pip install "taskiq-flow[nicegui]"`) |
 
 ---
 

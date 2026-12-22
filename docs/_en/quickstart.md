@@ -7,7 +7,7 @@ color_scheme: dark
 
 **Getting up and running with Taskiq-Flow in 5 minutes**
 
-> **Version**: {{ site.version }} | **Prerequisites**: Python 3.9+, asyncio basics
+> **Version**: {{ site.version }} | **Prerequisites**: Python 3.11+, asyncio basics
 
 ---
 

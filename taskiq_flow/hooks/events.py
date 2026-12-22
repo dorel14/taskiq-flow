@@ -11,7 +11,7 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -42,7 +42,7 @@ class PipelineEvent(BaseModel):
 
     pipeline_id: str
     # default_factory: a plain default is evaluated once, at import time
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     event_type: EventType = EventType.PIPELINE_START
 
 

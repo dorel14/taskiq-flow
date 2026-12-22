@@ -10,7 +10,7 @@ nav_order: 11
 
 ## Prerequisites
 
-- **Python** ≥3.10
+- **Python** ≥3.11
 - **pip** (Python package installer)
 - Optional: **Redis** (for distributed tracking/storage)
 

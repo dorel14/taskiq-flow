@@ -6,7 +6,7 @@
 
 # Taskiq-Flow Documentation
 
-> **Version**: 1.3.0 | Last updated: 2026-05-05
+> **Version**: 1.3.1 | Last updated: 2026-05-05
 
 Welcome to the official documentation for **Taskiq-Flow**, a powerful Python library for orchestrating asynchronous task workflows with pipelines, dataflow DAGs, real-time tracking, and distributed scheduling.
 
@@ -101,7 +101,7 @@ This project is licensed under the MIT License — see the [LICENSE](https://git
 
 **Dogpile-based caching with cache stampede semantics**
 
-> **Version**: 1.3.0 | **New in v1.2.0** | **Module**: `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
+> **Version**: 1.3.1 | **New in v1.2.0** | **Module**: `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
 
 ---
 
@@ -254,7 +254,7 @@ broker.add_middlewares(
 
 **Pipeline, DataflowPipeline, PipelineMiddleware, PipelineContext, and core exceptions**
 
-> **Version**: 1.3.0 | **Module**: `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
+> **Version**: 1.3.1 | **Module**: `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
 
 ---
 
@@ -293,7 +293,7 @@ Pipeline(
 | `kiq` | `kiq(*args, **kwargs) -> Task` | Start pipeline execution |
 | `with_tracking` | `with_tracking(tracking_manager) -> Pipeline` | Attach tracking manager |
 | `with_hooks` | `with_hooks(hook_manager) -> Pipeline` | Attach hook manager for events |
-| `with_options` | `with_options(fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Execution options (retries go on `@pipeline_task`) |
+| `with_options` | `with_options(retries=, timeout=, fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Execution options. With `DataflowPipeline`, `retries` applies to tasks whose `@pipeline_task` sets none and `timeout` caps each attempt (seconds); a plain `Pipeline` ignores both |
 
 **Example**:
 
@@ -520,7 +520,7 @@ Breaking changes will be noted in [CHANGELOG.md](https://github.com/dorel14/task
 
 **Task decorators, pipeline_task, and utility decorators**
 
-> **Version**: 1.3.0 | **Module**: `taskiq_flow.decorators`
+> **Version**: 1.3.1 | **Module**: `taskiq_flow.decorators`
 
 ---
 
@@ -789,7 +789,7 @@ results = await pipeline.kiq_dataflow(source="data.csv")
 
 **ExecutionEngine, DAG, map-reduce utilities, and error handling**
 
-> **Version**: 1.3.0 | **Module**: `taskiq_flow.execution_engine`, `taskiq_flow.dataflow.dag`, `taskiq_flow.map_reduce`
+> **Version**: 1.3.1 | **Module**: `taskiq_flow.execution_engine`, `taskiq_flow.dataflow.dag`, `taskiq_flow.map_reduce`
 
 ---
 
@@ -1058,7 +1058,7 @@ Complete module and class documentation for Taskiq-Flow.
 
 **Resource-aware parallelism and execution optimization**
 
-> **Version**: 1.3.0 | **Module**: `taskiq_flow.optimization`, `taskiq_flow.optimization.parallel`
+> **Version**: 1.3.1 | **Module**: `taskiq_flow.optimization`, `taskiq_flow.optimization.parallel`
 
 ---
 
@@ -1213,7 +1213,7 @@ For mixed workloads, compute a safe `max_parallel` that accommodates the most re
 
 **Pluggable persistence layer — adapters, factory, and `StorageMiddleware`**
 
-> **Version**: 1.3.0 | **New in v1.2.0** | **Module**: `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
+> **Version**: 1.3.1 | **New in v1.2.0** | **Module**: `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
 
 ---
 
@@ -1516,7 +1516,7 @@ broker.add_middlewares(
 
 **PipelineTrackingManager, storage backends, and status models**
 
-> **Version**: 1.3.0 | **Module**: `taskiq_flow.tracking`, `taskiq_flow.tracking.models`
+> **Version**: 1.3.1 | **Module**: `taskiq_flow.tracking`, `taskiq_flow.tracking.models`
 
 ---
 
@@ -1732,7 +1732,7 @@ A generic `BaseStorageAdapter` (memory, Redis, SQLite) is also accepted and wrap
 
 **HookManager, WebSocket bridge, and real-time event transport via FastAPI**
 
-> **Version**: 1.3.0 | **Module**: `taskiq_flow.hooks`, `taskiq_flow.integration.websocket`
+> **Version**: 1.3.1 | **Module**: `taskiq_flow.hooks`, `taskiq_flow.integration.websocket`
 
 ---
 
@@ -2111,7 +2111,7 @@ async def ws_endpoint(websocket: WebSocket, pipeline_id: str):
 
 **FastAPI integration for remote pipeline management**
 
-> **Version**: 1.3.0 | **File**: `examples/api_example.py`
+> **Version**: 1.3.1 | **File**: `examples/api_example.py`
 
 ---
 
@@ -2481,7 +2481,7 @@ After this example:
 
 **DAG NetworkX Analysis: Critical Path, Parallel Groups, Export**
 
-> **Version**: 1.3.0 | **File**: `examples/dag_visualization_demo.py`
+> **Version**: 1.3.1 | **File**: `examples/dag_visualization_demo.py`
 
 ---
 
@@ -2747,7 +2747,7 @@ After this example:
 
 **Complete dataflow DAG with parallel execution, map-reduce, and visualization**
 
-> **Version**: 1.3.0 | **File**: `examples/dataflow_audio_pipeline.py`
+> **Version**: 1.3.1 | **File**: `examples/dataflow_audio_pipeline.py`
 
 ---
 
@@ -3023,7 +3023,7 @@ After this example:
 
 **Working examples demonstrating key Taskiq-Flow features and patterns**
 
-> **Version**: 1.3.0 | **Related**: [Quick Start Guide]({{ '/en/quickstart/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Quick Start Guide]({{ '/en/quickstart/' | relative_url }})
 
 ---
 
@@ -3112,7 +3112,7 @@ Some examples require additional services (Redis, etc.). See individual example 
 
 **Interactive DAG visualization with NiceGUI and MermaidGenerator**
 
-> **Version**: 1.3.0 | **File**: `examples/nicegui_dag_demo.py`
+> **Version**: 1.3.1 | **File**: `examples/nicegui_dag_demo.py`
 
 ---
 
@@ -3237,19 +3237,45 @@ def dag_viewer_page() -> None:
     ui.label("Data Processing Pipeline").style("font-size: 18px;")
     ui.separator()
 
-    if mermaid_diagram_global:
-        ui.markdown(f"""```mermaid\n{mermaid_diagram_global}\n```""")
-    else:
+    if dag_global is None:
         ui.label("No DAG to display").style("color: red;")
+        return
+
+    viewer = view_dag(dag_global)  # Mermaid diagram + details table
 
     ui.separator()
     ui.label("DAG Statistics:").style("font-weight: bold;")
+    viewer.render_critical_path()
+    viewer.render_parallel_groups()
 
 ui.run(title="TaskIQ Flow DAG Viewer", port=8080)
 ```
 
-NiceGUI renders `ui.markdown()` content server-side, and Mermaid.js is loaded
-client-side to render the diagram in the browser.
+`view_dag()` renders the Mermaid diagram (drawn by Mermaid.js in the browser)
+and a details table; clicking a node shows its inputs, output and status.
+
+### DAGViewer components
+
+`taskiq_flow.integration.nicegui` (extra: `pip install "taskiq-flow[nicegui]"`)
+ships ready-made components; call them inside a `@ui.page`:
+
+| Component | What it renders |
+|-----------|-----------------|
+| `view_dag(dag, interactive=True)` | Mermaid diagram + details table (click a node for its details); returns the `DAGViewer` |
+| `DAGViewer(dag).render_mermaid()` | Mermaid diagram only |
+| `DAGViewer.render_graph()` | Zoomable graph (ECharts), one column per level; `render_with_cytoscape()` is an alias |
+| `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Longest dependency chain / tasks runnable together |
+| `DAGViewer.set_status_data({"task": "running"})` | Colours nodes: pending, running, completed, failed, skipped |
+| `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Same view, refreshed on a timer from `status_source` (sync or async) |
+
+```python
+from taskiq_flow.integration.nicegui import LiveDAGPreview
+
+@ui.page("/live")
+def live() -> None:
+    preview = LiveDAGPreview(update_interval=2, status_source=get_statuses)
+    preview.start(dag)
+```
 
 ---
 
@@ -3307,7 +3333,7 @@ Orientation values:
 ### Prerequisites
 
 ```bash
-pip install nicegui "taskiq-flow[all]"
+pip install "taskiq-flow[nicegui]"
 ```
 
 ### Option 1 — Build DAG and start NiceGUI
@@ -3354,7 +3380,7 @@ NiceGUI app (`run_nicegui_app()`) because:
 |------|----------|
 | `MermaidGenerator` | Static diagrams (docs, wikis, README) |
 | `DAGVisualizer` | NetworkX-based analysis, JSON/DOT/ Cytoscape exports |
-| `DAGViewer` (NiceGUI) | Experimental placeholder, not implemented yet (raises `NotImplementedError`) |
+| `DAGViewer` (NiceGUI) | Diagram, details table, live status colours (`pip install "taskiq-flow[nicegui]"`) |
 
 ---
 
@@ -3378,7 +3404,7 @@ After this example:
 
 **Basic sequential pipeline with map, filter, and group operations**
 
-> **Version**: 1.3.0 | **File**: `examples/quickstart.py`
+> **Version**: 1.3.1 | **File**: `examples/quickstart.py`
 
 ---
 
@@ -3549,7 +3575,7 @@ After this example:
 
 **Manual DataflowRegistry construction, DAG inspection, and low-level execution**
 
-> **Version**: 1.3.0 | **File**: `examples/registry_discovery_example.py`
+> **Version**: 1.3.1 | **File**: `examples/registry_discovery_example.py`
 
 ---
 
@@ -3836,7 +3862,7 @@ After this example:
 
 **Dynamic parallelism based on CPU/memory**
 
-> **Version**: 1.3.0 | **File**: `examples/resource_aware_demo.py`
+> **Version**: 1.3.1 | **File**: `examples/resource_aware_demo.py`
 
 ---
 
@@ -4088,7 +4114,7 @@ After this example:
 
 **Retry middleware and error handling modes**
 
-> **Version**: 1.3.0 | **File**: `examples/retry_demo.py`
+> **Version**: 1.3.1 | **File**: `examples/retry_demo.py`
 
 ---
 
@@ -4338,7 +4364,7 @@ After this example:
 
 **Scheduling pipelines with cron and interval triggers**
 
-> **Version**: 1.3.0 | **File**: `examples/scheduled_pipeline.py`
+> **Version**: 1.3.1 | **File**: `examples/scheduled_pipeline.py`
 
 ---
 
@@ -4535,7 +4561,7 @@ After this example:
 
 **API security with authentication, rate limiting, and audit logging**
 
-> **Version**: 1.3.0 | **File**: `examples/secure_api_example.py`
+> **Version**: 1.3.1 | **File**: `examples/secure_api_example.py`
 
 ---
 
@@ -4822,7 +4848,7 @@ After this example:
 
 **Pipeline execution tracking with PipelineTrackingManager**
 
-> **Version**: 1.3.0 | **File**: `examples/tracking_demo.py`
+> **Version**: 1.3.1 | **File**: `examples/tracking_demo.py`
 
 ---
 
@@ -5004,7 +5030,7 @@ After this example:
 
 **Real-time event streaming via WebSockets**
 
-> **Version**: 1.3.0 | **File**: `examples/websocket_demo.py`
+> **Version**: 1.3.1 | **File**: `examples/websocket_demo.py`
 
 ---
 
@@ -5280,7 +5306,7 @@ After this example:
 
 **FastAPI-based pipeline management, visualization, and remote execution**
 
-> **Version**: 1.3.0 | **Related**: [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }}), [WebSocket Guide]({{ '/en/guides/websocket/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }}), [WebSocket Guide]({{ '/en/guides/websocket/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -6062,7 +6088,7 @@ result = await client.execute("my_pipeline", {"data": "test"}, wait=True)
 
 **Centralized persistence with StorageMiddleware and Dogpile caching with CacheMiddleware**
 
-> **Version**: 1.3.0 | **New in v1.2.0** | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [API Reference — Storage]({{ '/en/api/storage/' | relative_url }}), [API Reference — Cache]({{ '/en/api/cache/' | relative_url }})
+> **Version**: 1.3.1 | **New in v1.2.0** | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [API Reference — Storage]({{ '/en/api/storage/' | relative_url }}), [API Reference — Cache]({{ '/en/api/cache/' | relative_url }})
 
 ---
 
@@ -6363,7 +6389,7 @@ print(f"Total stored entries: {len(all_keys)}")
 
 **Understanding fundamental Taskiq-Flow concepts and architecture**
 
-> **Version**: 1.3.0
+> **Version**: 1.3.1
 
 ---
 
@@ -6523,7 +6549,7 @@ Now that you understand the concepts:
 
 **Build complex, parallel pipelines using data-driven DAG orchestration**
 
-> **Version**: 1.3.0 | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Core Concepts]({{ '/en/guides/core-concepts/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Core Concepts]({{ '/en/guides/core-concepts/' | relative_url }})
 
 ---
 
@@ -7246,7 +7272,7 @@ asyncio.run(main())
 
 **Understanding execution models, modes, and result handling**
 
-> **Version**: 1.3.0 | **Applies to**: SequentialPipeline, DataflowPipeline, MapReduce | **See also**: [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
+> **Version**: 1.3.1 | **Applies to**: SequentialPipeline, DataflowPipeline, MapReduce | **See also**: [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -7774,7 +7800,7 @@ In-depth guides covering all Taskiq-Flow features.
 
 ## Prerequisites
 
-- **Python** ≥3.10
+- **Python** ≥3.11
 - **pip** (Python package installer)
 - Optional: **Redis** (for distributed tracking/storage)
 
@@ -7878,7 +7904,7 @@ Once installed, continue with:
 
 # Migration Guide
 
-> **Version**: 1.3.0 | **From**: v0.4.5 | **To**: v1.0.2
+> **Version**: 1.3.1 | **From**: v0.4.5 | **To**: v1.0.2
 > **Related**: [Changelog]({{ '/CHANGELOG/' | relative_url }}), [API Reference]({{ '/api/core/' | relative_url }})
 
 ---
@@ -8333,7 +8359,7 @@ middleware = PipelineMiddleware(metrics_collector=metrics)
 
 **Resource-aware parallelism, memory optimization, and scaling strategies**
 
-> **Version**: 1.3.0 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }})
 
 ---
 
@@ -8930,7 +8956,7 @@ Performance optimization is iterative:
 
 **Sequential and Dataflow pipeline patterns, configurations, and best practices**
 
-> **Version**: 1.3.0 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tasks Guide]({{ '/en/guides/tasks/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tasks Guide]({{ '/en/guides/tasks/' | relative_url }}), [Dataflow Guide]({{ '/en/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -9660,7 +9686,7 @@ async def get_dag_ascii(pipeline_id: str):
 
 **Per-task retries with exponential backoff, and pipeline error modes**
 
-> **Version**: 1.3.0 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Scheduling Guide]({{ '/en/guides/scheduling/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Scheduling Guide]({{ '/en/guides/scheduling/' | relative_url }})
 
 ---
 
@@ -9859,7 +9885,7 @@ on the same task: the two retry loops would multiply each other.
 
 **Cron-based, interval, and one-off pipeline scheduling**
 
-> **Version**: 1.3.0 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }})
 
 ---
 
@@ -10612,7 +10638,7 @@ actions. For full API reference, see the API documentation.
 
 **Defining tasks, decorators, metadata, and resource management**
 
-> **Version**: 1.3.0 | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Pipelines Guide]({{ '/en/guides/pipelines/' | relative_url }}), [Execution Guide]({{ '/en/guides/execution/' | relative_url }})
 
 ---
 
@@ -11027,7 +11053,7 @@ Taskiq-Flow tasks are:
 
 **Execution status of sequential pipelines with PipelineTrackingManager**
 
-> **Version**: 1.3.0 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [WebSocket Guide]({{ '/en/guides/websocket/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Execution Guide]({{ '/en/guides/execution/' | relative_url }}), [WebSocket Guide]({{ '/en/guides/websocket/' | relative_url }})
 
 ---
 
@@ -11281,7 +11307,7 @@ serves DAG structure, not tracking status.
 
 **Real-time event streaming for live dashboards and monitoring**
 
-> **Version**: 1.3.0 | **Related**: [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }}), [API Guide]({{ '/en/guides/api/' | relative_url }})
+> **Version**: 1.3.1 | **Related**: [Tracking Guide]({{ '/en/guides/tracking/' | relative_url }}), [API Guide]({{ '/en/guides/api/' | relative_url }})
 
 ---
 
@@ -12073,7 +12099,7 @@ Welcome to the English documentation for **Taskiq-Flow**.
 
 **Getting up and running with Taskiq-Flow in 5 minutes**
 
-> **Version**: 1.3.0 | **Prerequisites**: Python 3.9+, asyncio basics
+> **Version**: 1.3.1 | **Prerequisites**: Python 3.11+, asyncio basics
 
 ---
 
@@ -12462,7 +12488,7 @@ Then connect with `ws://localhost:8000/ws/{pipeline_id}`.
 
 **Mise en cache avec sémantiques Dogpile (anti-stampede)**
 
-> **Version** : 1.3.0 | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
+> **Version** : 1.3.1 | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.cache`, `taskiq_flow.middlewares.cache`
 
 ---
 
@@ -12612,7 +12638,7 @@ broker.add_middlewares(
 
 **Pipeline, DataflowPipeline, PipelineMiddleware, PipelineContext et exceptions principales**
 
-> **Version** : 1.3.0 | **Module** : `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
+> **Version** : 1.3.1 | **Module** : `taskiq_flow.core`, `taskiq_flow.pipeline`, `taskiq_flow.middleware`
 
 ---
 
@@ -12650,7 +12676,7 @@ Pipeline(
 | `kiq` | `kiq(*args, **kwargs) -> Task` | Démarre exécution pipeline |
 | `with_tracking` | `with_tracking(tracking_manager) -> Pipeline` | Attache gestionnaire de suivi |
 | `with_hooks` | `with_hooks(hook_manager) -> Pipeline` | Attache gestionnaire hooks pour événements |
-| `with_options` | `with_options(fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Options d'exécution (les retries se mettent sur `@pipeline_task`) |
+| `with_options` | `with_options(retries=, timeout=, fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Options d'exécution. Avec `DataflowPipeline`, `retries` s'applique aux tâches dont le `@pipeline_task` n'en fixe pas, et `timeout` limite chaque tentative (secondes) ; un `Pipeline` simple ignore les deux |
 
 **Example**:
 ```python
@@ -12872,7 +12898,7 @@ Changements cassants notés dans [CHANGELOG.md](https://github.com/dorel14/taski
 
 **Décorateurs de tâches, @pipeline_task, et utilitaires**
 
-> **Version** : 1.3.0 | **Module** : `taskiq_flow.decorators`
+> **Version** : 1.3.1 | **Module** : `taskiq_flow.decorators`
 
 ---
 
@@ -13141,7 +13167,7 @@ résultats = await pipeline.kiq_dataflow(source="data.csv")
 
 **ExecutionEngine, DAG, utilitaires map-reduce, et gestion d'erreurs**
 
-> **Version** : 1.3.0 | **Module** : `taskiq_flow.execution_engine`, `taskiq_flow.dataflow.dag`, `taskiq_flow.map_reduce`
+> **Version** : 1.3.1 | **Module** : `taskiq_flow.execution_engine`, `taskiq_flow.dataflow.dag`, `taskiq_flow.map_reduce`
 
 ---
 
@@ -13410,7 +13436,7 @@ Documentation complète des modules et classes de Taskiq-Flow.
 
 **Parallélisme aware-ressource et optimisation d'exécution**
 
-> **Version** : 1.3.0 | **Module** : `taskiq_flow.optimization`, `taskiq_flow.optimization.parallel`
+> **Version** : 1.3.1 | **Module** : `taskiq_flow.optimization`, `taskiq_flow.optimization.parallel`
 
 ---
 
@@ -13565,7 +13591,7 @@ Pour charges de travail mixtes, calculez un `max_parallel` sûr qui accommode le
 
 **Couche de persistance centralisée — adaptateurs, factory et StorageMiddleware**
 
-> **Version** : 1.3.0 | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
+> **Version** : 1.3.1 | **Nouveau en v1.2.0** | **Module** : `taskiq_flow.storage`, `taskiq_flow.middlewares.storage`
 
 ---
 
@@ -13768,7 +13794,7 @@ Intercepte le cycle de vie TaskIQ et persiste les résultats de tâche via l'ada
 
 **PipelineTrackingManager, backends de stockage, et modèles de statut**
 
-> **Version** : 1.3.0 | **Module** : `taskiq_flow.tracking`, `taskiq_flow.tracking.models`
+> **Version** : 1.3.1 | **Module** : `taskiq_flow.tracking`, `taskiq_flow.tracking.models`
 
 ---
 
@@ -13984,7 +14010,7 @@ Un `BaseStorageAdapter` générique (mémoire, Redis, SQLite) est aussi accepté
 
 **HookManager, pont WebSocket, et transport d'événements temps réel via FastAPI**
 
-> **Version** : 1.3.0 | **Module** : `taskiq_flow.hooks`, `taskiq_flow.integration.websocket`
+> **Version** : 1.3.1 | **Module** : `taskiq_flow.hooks`, `taskiq_flow.integration.websocket`
 
 ---
 
@@ -14359,7 +14385,7 @@ async def ws_endpoint(websocket: WebSocket, pipeline_id: str):
 
 **Intégration FastAPI pour gestion distante de pipelines**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/api_example.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/api_example.py`
 
 ---
 
@@ -14729,7 +14755,7 @@ Après cet exemple:
 
 **Analyse DAG NetworkX : chemin critique, groupes parallèles, export**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/dag_visualization_demo.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/dag_visualization_demo.py`
 
 ---
 
@@ -15026,7 +15052,7 @@ Après cet exemple :
 
 **DAG dataflow complet avec exécution parallèle, map-reduce et visualisation**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/dataflow_audio_pipeline.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/dataflow_audio_pipeline.py`
 
 ---
 
@@ -15301,7 +15327,7 @@ Après cet exemple:
 
 **Exemples fonctionnels démontrant les fonctionnalités et motifs clés de Taskiq-Flow**
 
-> **Version** : 1.3.0 | **Lié** : [Guide de Démarrage Rapide]({{ '/fr/quickstart/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide de Démarrage Rapide]({{ '/fr/quickstart/' | relative_url }})
 
 ---
 
@@ -15390,7 +15416,7 @@ Certains exemples nécessitent des services additionnels (Redis, etc.). Voir les
 
 **Visualisation interactive de DAG avec NiceGUI et MermaidGenerator**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/nicegui_dag_demo.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/nicegui_dag_demo.py`
 
 ---
 
@@ -15518,19 +15544,46 @@ def page_visualisation_dag() -> None:
     ui.label("Pipeline de Traitement de Données").style("font-size: 18px;")
     ui.separator()
 
-    if mermaid_diagramme_global:
-        ui.markdown(f"""```mermaid\n{mermaid_diagramme_global}\n```""")
-    else:
+    if dag_global is None:
         ui.label("Aucun DAG à afficher").style("color: red;")
+        return
+
+    viewer = view_dag(dag_global)  # diagramme Mermaid + tableau de détails
 
     ui.separator()
     ui.label("Statistiques du DAG:").style("font-weight: bold;")
+    viewer.render_critical_path()
+    viewer.render_parallel_groups()
 
 ui.run(title="Visionneuse DAG TaskIQ Flow", port=8080)
 ```
 
-NiceGUI interprète le contenu `ui.markdown()` côté serveur, et Mermaid.js
-charge le rendu du diagramme côté navigateur.
+`view_dag()` affiche le diagramme Mermaid (dessiné par Mermaid.js dans le
+navigateur) et un tableau de détails ; un clic sur un nœud montre ses entrées,
+sa sortie et son statut.
+
+### Composants DAGViewer
+
+`taskiq_flow.integration.nicegui` (extra : `pip install "taskiq-flow[nicegui]"`)
+fournit des composants prêts à l'emploi, à appeler dans une `@ui.page` :
+
+| Composant | Ce qu'il affiche |
+|-----------|------------------|
+| `view_dag(dag, interactive=True)` | Diagramme Mermaid + tableau de détails (clic sur un nœud pour ses détails) ; renvoie le `DAGViewer` |
+| `DAGViewer(dag).render_mermaid()` | Diagramme Mermaid seul |
+| `DAGViewer.render_graph()` | Graphe zoomable (ECharts), une colonne par niveau ; `render_with_cytoscape()` en est un alias |
+| `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Plus longue chaîne de dépendances / tâches exécutables ensemble |
+| `DAGViewer.set_status_data({"tache": "running"})` | Colore les nœuds : pending, running, completed, failed, skipped |
+| `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Même vue, rafraîchie par un timer depuis `status_source` (sync ou async) |
+
+```python
+from taskiq_flow.integration.nicegui import LiveDAGPreview
+
+@ui.page("/live")
+def live() -> None:
+    preview = LiveDAGPreview(update_interval=2, status_source=get_statuses)
+    preview.start(dag)
+```
 
 ---
 
@@ -15588,7 +15641,7 @@ Valeurs d'orientation :
 ### Prérequis
 
 ```bash
-pip install nicegui "taskiq-flow[all]"
+pip install "taskiq-flow[nicegui]"
 ```
 
 ### Option 1 — Construire le DAG et démarrer NiceGUI
@@ -15635,7 +15688,7 @@ NiceGUI (`run_nicegui_app()`) car :
 |-------|-------------|
 | `MermaidGenerator` | Diagrammes statiques (docs, wikis, README) |
 | `DAGVisualizer` | Analyse NetworkX, exports JSON/DOT/Cytoscape |
-| `DAGViewer` (NiceGUI) | Expérimental, pas encore implémenté (lève `NotImplementedError`) |
+| `DAGViewer` (NiceGUI) | Diagramme, tableau de détails, couleurs de statut en direct (`pip install "taskiq-flow[nicegui]"`) |
 
 ---
 
@@ -15659,7 +15712,7 @@ Après cet exemple :
 
 **Pipeline séquentiel simple avec opérations map, filter, group**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/quickstart.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/quickstart.py`
 
 ---
 
@@ -15830,7 +15883,7 @@ Après cet exemple:
 
 **Construction manuelle de DataflowRegistry, introspection DAG, exécution bas niveau**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/registry_discovery_example.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/registry_discovery_example.py`
 
 ---
 
@@ -16117,7 +16170,7 @@ Après cet exemple :
 
 **Parallélisme dynamique basé sur CPU/mémoire**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/resource_aware_demo.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/resource_aware_demo.py`
 
 ---
 
@@ -16369,7 +16422,7 @@ Après cet exemple :
 
 **Middleware retry et modes de gestion d'erreurs**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/retry_demo.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/retry_demo.py`
 
 ---
 
@@ -16611,7 +16664,7 @@ Après cet exemple :
 
 **Planification de pipelines avec déclencheurs cron et intervalles**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/scheduled_pipeline.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/scheduled_pipeline.py`
 
 ---
 
@@ -16808,7 +16861,7 @@ Après cet exemple:
 
 **Sécurité API avec authentification, limitation de débit et audit logging**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/secure_api_example.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/secure_api_example.py`
 
 ---
 
@@ -17095,7 +17148,7 @@ Après cet exemple :
 
 **Surveillance en temps réel avec PipelineTrackingManager**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/tracking_demo.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/tracking_demo.py`
 
 ---
 
@@ -17277,7 +17330,7 @@ Après cet exemple:
 
 **Streaming d'événements en temps réel via WebSockets**
 
-> **Version** : 1.3.0 | **Fichier** : `examples/websocket_demo.py`
+> **Version** : 1.3.1 | **Fichier** : `examples/websocket_demo.py`
 
 ---
 
@@ -17553,7 +17606,7 @@ Après cet exemple :
 
 **Gestion de pipelines via FastAPI : exécution distante, visualisation, tableaux de bord**
 
-> **Version** : 1.3.0 | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -18423,7 +18476,7 @@ result = await client.execute("my_pipeline", {"data": "test"}, wait=True)
 
 **Persistance centralisée avec StorageMiddleware et cache Dogpile avec CacheMiddleware**
 
-> **Version** : 1.3.0 | **Nouveau en v1.2.0** | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Référence API — Stockage]({{ '/fr/api/storage/' | relative_url }}), [Référence API — Cache]({{ '/fr/api/cache/' | relative_url }})
+> **Version** : 1.3.1 | **Nouveau en v1.2.0** | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Référence API — Stockage]({{ '/fr/api/storage/' | relative_url }}), [Référence API — Cache]({{ '/fr/api/cache/' | relative_url }})
 
 ---
 
@@ -18669,7 +18722,7 @@ broker.add_middlewares(
 
 **Comprendre les concepts fondamentaux de Taskiq-Flow et son architecture**
 
-> **Version** : 1.3.0
+> **Version** : 1.3.1
 
 ---
 
@@ -18829,7 +18882,7 @@ Maintenant que vous comprenez les concepts :
 
 **Construire des pipelines complexes et parallèles grâce à l'orchestration basée sur les données**
 
-> **Version** : 1.3.0 | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Concepts Fondamentaux]({{ '/fr/guides/core-concepts/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Concepts Fondamentaux]({{ '/fr/guides/core-concepts/' | relative_url }})
 
 ---
 
@@ -19553,7 +19606,7 @@ asyncio.run(main())
 
 **Comprendre les modèles d'exécution, les modes et la gestion des résultats**
 
-> **Version** : 1.3.0 | **S'applique à** : SequentialPipeline, DataflowPipeline, MapReduce | **Voir aussi** : [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
+> **Version** : 1.3.1 | **S'applique à** : SequentialPipeline, DataflowPipeline, MapReduce | **Voir aussi** : [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -20081,7 +20134,7 @@ Guides détaillés couvrant toutes les fonctionnalités de Taskiq-Flow.
 
 ## Prérequis
 
-- **Python** ≥3.10
+- **Python** ≥3.11
 - **pip** (gestionnaire de paquets Python)
 - Optionnel : **Redis** (pour le suivi/stockage distribué)
 
@@ -20187,7 +20240,7 @@ Une fois installé, continuez avec :
 
 **Parallélisme conscient des ressources, optimisation mémoire et stratégies de mise à l'échelle**
 
-> **Version** : 1.3.0 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }})
 
 ---
 
@@ -20781,7 +20834,7 @@ L'optimisation des performances est itérative :
 
 **Motifs de pipelines séquentiels et dataflow, configurations et bonnes pratiques**
 
-> **Version** : 1.3.0 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Tâches]({{ '/fr/guides/tasks/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide des Tâches]({{ '/fr/guides/tasks/' | relative_url }}), [Guide Dataflow]({{ '/fr/guides/dataflow/' | relative_url }})
 
 ---
 
@@ -21555,7 +21608,7 @@ async def get_dag_ascii(pipeline_id: str):
 
 **Retentatives par tâche avec backoff exponentiel, et modes d'erreur du pipeline**
 
-> **Version** : 1.3.0 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide d'Ordonnancement]({{ '/fr/guides/scheduling/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide d'Ordonnancement]({{ '/fr/guides/scheduling/' | relative_url }})
 
 ---
 
@@ -21760,7 +21813,7 @@ les deux boucles de retry se multiplieraient.
 
 **Planification cron, intervalles et exécutions uniques**
 
-> **Version** : 1.3.0 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }})
 
 ---
 
@@ -22528,7 +22581,7 @@ documentation de référence de l'API.
 
 **Définition des tâches, décorateurs, métadonnées et gestion des ressources**
 
-> **Version** : 1.3.0 | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide des Pipelines]({{ '/fr/guides/pipelines/' | relative_url }}), [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }})
 
 ---
 
@@ -22944,7 +22997,7 @@ Les tâches Taskiq-Flow sont :
 
 **Statut d'exécution des pipelines séquentiels avec PipelineTrackingManager**
 
-> **Version**: 1.3.0 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }})
+> **Version**: 1.3.1 | **Lié** : [Guide d'Exécution]({{ '/fr/guides/execution/' | relative_url }}), [Guide WebSocket]({{ '/fr/guides/websocket/' | relative_url }})
 
 ---
 
@@ -23198,7 +23251,7 @@ sert la structure du DAG, pas le statut de suivi.
 
 **Streaming d'événements en temps réel pour tableaux de bord et monitoring**
 
-> **Version** : 1.3.0 | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide API]({{ '/fr/guides/api/' | relative_url }})
+> **Version** : 1.3.1 | **Lié** : [Guide de Suivi]({{ '/fr/guides/tracking/' | relative_url }}), [Guide API]({{ '/fr/guides/api/' | relative_url }})
 
 ---
 
@@ -23948,7 +24001,7 @@ Bienvenue dans la documentation française de **Taskiq-Flow**.
 
 **Se familiariser avec Taskiq-Flow en 5 minutes**
 
-> **Version** : 1.3.0 | **Prérequis** : Python 3.9+, bases d'asyncio
+> **Version** : 1.3.1 | **Prérequis** : Python 3.11+, bases d'asyncio
 
 ---
 
@@ -25140,7 +25193,7 @@ Mermaid.js depuis un pipeline DataflowPipeline et l'affiche dans une
 application web interactive construite avec NiceGUI.
 
 Permissions d'exécution :
-    - Dépendances : pip install nicegui taskiq-flow[all]
+    - Dépendances : pip install "taskiq-flow[nicegui]"
     - Lancement   : python examples/nicegui_dag_demo.py
 
 Auteur: SoniqueBay Team
@@ -25238,16 +25291,18 @@ async def main() -> None:
     mermaid_code = mermaid_gen.to_mermaid_with_styling()
 
     # Store for the NiceGUI app
-    global mermaid_diagram_global  # noqa: PLW0603
+    global mermaid_diagram_global, dag_global  # noqa: PLW0603
     mermaid_diagram_global = mermaid_code
+    dag_global = dag
 
     # logger.info the mermaid diagram for reference
     logger.info("Mermaid diagram code:")
     logger.info(mermaid_code)
 
 
-# Global to store mermaid diagram
+# Globals filled by main() for the NiceGUI page
 mermaid_diagram_global = ""
+dag_global: Any = None
 
 
 def run_nicegui_app() -> None:
@@ -25258,9 +25313,11 @@ def run_nicegui_app() -> None:
     Install with: pip install nicegui
     """
     try:
-        from nicegui import ui  # type: ignore # noqa: PLC0415
+        from nicegui import ui  # noqa: PLC0415
+
+        from taskiq_flow.integration.nicegui import view_dag  # noqa: PLC0415
     except ImportError:
-        logger.error("NiceGUI is not installed. Install with: pip install nicegui")
+        logger.error('NiceGUI is not installed: pip install "taskiq-flow[nicegui]"')
         raise
 
     @ui.page("/")
@@ -25273,19 +25330,18 @@ def run_nicegui_app() -> None:
         ui.label("Data Processing Pipeline").style("font-size: 18px;")
         ui.separator()
 
-        # Display the Mermaid diagram
-        if mermaid_diagram_global:
-            ui.markdown(f"""
-```mermaid
-{mermaid_diagram_global}
-```
-            """)
-        else:
+        if dag_global is None:
             ui.label("No DAG to display").style("color: red;")
+            return
 
-        # Display DAG statistics
+        # Diagram + details table (click a node for its details)
+        viewer = view_dag(dag_global)
+
+        # DAG statistics
         ui.separator()
         ui.label("DAG Statistics:").style("font-weight: bold;")
+        viewer.render_critical_path()
+        viewer.render_parallel_groups()
 
     ui.run(title="TaskIQ Flow DAG Viewer", port=8080)
 
@@ -25300,7 +25356,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     logger.info("")
     logger.info("=" * 60)
     logger.info("To run the NiceGUI DAG visualization demo:")
-    logger.info("1. Make sure you have nicegui installed: pip install nicegui")
+    logger.info('1. Install the extra: pip install "taskiq-flow[nicegui]"')
     logger.info("2. Run: python -m examples.nicegui_dag_demo")
     logger.info("3. Open http://127.0.0.1:8080 in your browser")
     logger.info("=" * 60)

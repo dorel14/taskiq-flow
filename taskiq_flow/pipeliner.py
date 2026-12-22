@@ -272,19 +272,22 @@ class Pipeline(Generic[_FuncParams, _ReturnType]):
         ``max_parallel`` and ``scheduling`` ("waves" or "eager") apply to
         DataflowPipeline execution (see ExecutionEngine).
 
-        ``retries`` and ``timeout`` are stored but not enforced by any engine:
-        passing them emits a DeprecationWarning. Use
-        ``@pipeline_task(retries=..., max_retry_time=...)`` instead.
+        ``retries`` (for tasks whose ``@pipeline_task`` sets none) and
+        ``timeout`` (seconds per attempt) are enforced by DataflowPipeline.
+        A plain Pipeline does not enforce them: there, passing them emits a
+        DeprecationWarning.
         """
-        for name, value in (("retries", retries), ("timeout", timeout)):
-            if value is not None:
-                warnings.warn(
-                    f"with_options({name}=...) has no effect and is deprecated; "
-                    "use @pipeline_task(retries=..., retry_delay=..., "
-                    "max_retry_time=...) instead.",
-                    DeprecationWarning,
-                    stacklevel=2,
-                )
+        if not getattr(self, "_enforces_retries_timeout", False):
+            for name, value in (("retries", retries), ("timeout", timeout)):
+                if value is not None:
+                    warnings.warn(
+                        f"with_options({name}=...) has no effect on Pipeline and "
+                        "is deprecated; use DataflowPipeline, or "
+                        "@pipeline_task(retries=..., retry_delay=..., "
+                        "max_retry_time=...).",
+                        DeprecationWarning,
+                        stacklevel=2,
+                    )
         self.options.update(
             retries,
             timeout,

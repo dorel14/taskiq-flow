@@ -11,7 +11,7 @@ Version: 1.0.2
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from prometheus_client import Counter, Gauge
@@ -83,7 +83,7 @@ class EventQueue:
         """
         try:
             return await asyncio.wait_for(self._queue.get(), timeout=30.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             # Send keepalive comment to prevent connection timeout
             return {"comment": "keepalive"}
         except asyncio.CancelledError:
@@ -324,7 +324,7 @@ class HTTPStreamTransport:
             "event": event_data.get("event_type", "pipeline_event"),
             "data": json.dumps(event_data, default=str),
             "id": event_data.get("pipeline_id", ""),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
 
     def get_sse_endpoint(
