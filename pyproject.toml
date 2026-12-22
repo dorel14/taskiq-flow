@@ -22,7 +22,7 @@ classifiers = [
   "Topic :: System :: Networking",
   "Typing :: Typed",
 ]
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
   "aiosqlite>=0.22.1",
   "fastapi>=0.136.1",

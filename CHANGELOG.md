@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- version list -->
 
+## v1.5.0 (2026-12-22)
+
+### Bug Fixes
+
+- **examples**: Make the NiceGUI demo start its server
+  ([`e0251ad`](https://github.com/dorel14/taskiq-flow/commit/e0251ad4888f1e708fb532364f3025556beae63d))
+
+- **visualization**: Build valid Mermaid ids from module:func task names
+  ([`9c38862`](https://github.com/dorel14/taskiq-flow/commit/9c38862ba8548d329b753961ec069266d19a62a1))
+
+### Continuous Integration
+
+- **release**: Publish to PyPI with trusted publishing instead of an API token
+  ([`100d64b`](https://github.com/dorel14/taskiq-flow/commit/100d64b7a5d4b8fca6d30af9f448aa4179af6a77))
+
+### Documentation
+
+- Auto-update llms context files
+  ([`98c985c`](https://github.com/dorel14/taskiq-flow/commit/98c985c4224dac734e4c319757ad7c782c9d20d8))
+
+- Auto-update llms context files
+  ([`5d8f4e4`](https://github.com/dorel14/taskiq-flow/commit/5d8f4e481b95a8e4f9221af24100d4f24b1159a2))
+
+- Show the live NiceGUI DAG view in the README and the demo page
+  ([`c162d34`](https://github.com/dorel14/taskiq-flow/commit/c162d341324b06c2ffded04d006c697e41979313))
+
+- **examples**: Live NiceGUI demo with a simulated e-commerce pipeline
+  ([`f4dfa72`](https://github.com/dorel14/taskiq-flow/commit/f4dfa7285dca942f83d9b2dd54f75106bdfa07b3))
+
+### Features
+
+- **nicegui**: Readable live DAG view
+  ([`a4c9c2b`](https://github.com/dorel14/taskiq-flow/commit/a4c9c2b7c27ce4150d87c750b258c7b59e082e93))
+
+
 ## v1.4.0 (2026-12-22)
 
 ### Bug Fixes
