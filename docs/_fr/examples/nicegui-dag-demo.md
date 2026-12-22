@@ -279,7 +279,7 @@ NiceGUI (`run_nicegui_app()`) car :
 |-------|-------------|
 | `MermaidGenerator` | Diagrammes statiques (docs, wikis, README) |
 | `DAGVisualizer` | Analyse NetworkX, exports JSON/DOT/Cytoscape |
-| `DAGViewer` (NiceGUI) | Expérimental, pas encore implémenté (lève `NotImplementedError`) |
+| `DAGViewer` (NiceGUI) | Diagramme, tableau de détails, couleurs de statut en direct (`pip install "taskiq-flow[nicegui]"`) |
 
 ---
 

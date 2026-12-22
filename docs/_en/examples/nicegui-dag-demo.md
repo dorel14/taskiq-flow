@@ -275,7 +275,7 @@ NiceGUI app (`run_nicegui_app()`) because:
 |------|----------|
 | `MermaidGenerator` | Static diagrams (docs, wikis, README) |
 | `DAGVisualizer` | NetworkX-based analysis, JSON/DOT/ Cytoscape exports |
-| `DAGViewer` (NiceGUI) | Experimental placeholder, not implemented yet (raises `NotImplementedError`) |
+| `DAGViewer` (NiceGUI) | Diagram, details table, live status colours (`pip install "taskiq-flow[nicegui]"`) |
 
 ---
 
