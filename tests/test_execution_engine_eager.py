@@ -204,6 +204,8 @@ async def test_dataflow_pipeline_forwards_max_parallel_and_scheduling(
         max_parallel=3,
         scheduling="eager",
         skip_failed=True,
+        retries=2,
+        timeout=30,
     )
     pipeline.add_dataflow_task(only)
     await pipeline.kiq_dataflow(x=1)
@@ -211,3 +213,5 @@ async def test_dataflow_pipeline_forwards_max_parallel_and_scheduling(
     assert captured["max_parallel"] == 3
     assert captured["scheduling"] == "eager"
     assert captured["skip_failed"] is True
+    assert captured["default_retries"] == 2
+    assert captured["default_timeout"] == 30

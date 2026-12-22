@@ -85,6 +85,9 @@ class DataflowPipeline(OriginalPipeline[Any, Any]):
 
     """
 
+    # with_options(retries=, timeout=) is enforced by ExecutionEngine
+    _enforces_retries_timeout = True
+
     def __init__(self, broker: AsyncBroker, *args: Any, **kwargs: Any) -> None:
         """
         Initialize the dataflow pipeline.
@@ -234,6 +237,8 @@ class DataflowPipeline(OriginalPipeline[Any, Any]):
             skip_failed=self.options.skip_failed,
             max_parallel=self.options.max_parallel,
             scheduling=self.options.scheduling,
+            default_retries=self.options.default_retries,
+            default_timeout=self.options.default_timeout,
         )
 
         # Execute

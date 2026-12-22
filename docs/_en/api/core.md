@@ -47,7 +47,7 @@ Pipeline(
 | `kiq` | `kiq(*args, **kwargs) -> Task` | Start pipeline execution |
 | `with_tracking` | `with_tracking(tracking_manager) -> Pipeline` | Attach tracking manager |
 | `with_hooks` | `with_hooks(hook_manager) -> Pipeline` | Attach hook manager for events |
-| `with_options` | `with_options(fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Execution options (retries go on `@pipeline_task`) |
+| `with_options` | `with_options(retries=, timeout=, fail_fast=, continue_on_error=, skip_failed=, max_parallel=, scheduling=) -> Pipeline` | Execution options. With `DataflowPipeline`, `retries` applies to tasks whose `@pipeline_task` sets none and `timeout` caps each attempt (seconds); a plain `Pipeline` ignores both |
 
 **Example**:
 
