@@ -166,7 +166,7 @@ class TestPipelineAuthorization:
         """Any auth provider error closes the socket with a policy violation."""
 
         class BrokenProvider:
-            async def verify(self, _: object) -> dict:
+            async def verify(self, _: object) -> dict[str, object]:
                 raise RuntimeError("backend down")
 
         app = FastAPI()
