@@ -235,22 +235,15 @@ Valeurs d'orientation :
 pip install "taskiq-flow[nicegui]"
 ```
 
-### Option 1 — Construire le DAG et démarrer NiceGUI
+### Lancer la démo
 
 ```bash
 python examples/nicegui_dag_demo.py
 ```
 
-Le script exécute `asyncio.run(main())`, qui construit le DAG et génère le
-diagramme, puis affiche les instructions pour lancer NiceGUI.
-
-### Option 2 — Lancer NiceGUI directement
-
-```bash
-python -c "from examples.nicegui_dag_demo import run_nicegui_app; run_nicegui_app()"
-```
-
-> Ouvre `http://127.0.0.1:8080` dans votre navigateur par défaut.
+Le script construit le DAG (aucune tâche n'est exécutée), affiche son code
+Mermaid dans les logs, puis démarre NiceGUI et ouvre `http://127.0.0.1:8080`
+dans votre navigateur. Arrêtez-le avec Ctrl+C.
 
 ---
 

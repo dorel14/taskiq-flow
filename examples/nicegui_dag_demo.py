@@ -122,8 +122,8 @@ def run_nicegui_app() -> None:
     """
     Run the NiceGUI application to display the DAG.
 
-    This function requires NiceGUI to be installed.
-    Install with: pip install nicegui
+    This function requires NiceGUI to be installed:
+    pip install "taskiq-flow[nicegui]"
     """
     try:
         from nicegui import ui  # noqa: PLC0415
@@ -159,24 +159,9 @@ def run_nicegui_app() -> None:
     ui.run(title="TaskIQ Flow DAG Viewer", port=8080)
 
 
+# NiceGUI re-runs this file as "__mp_main__" in its server process: both
+# names must build the DAG and call ui.run().
 if __name__ in {"__main__", "__mp_main__"}:
-    # Run the async demo first to build the DAG and generate mermaid code
+    # Build the DAG (no task is executed), then serve it on port 8080
     asyncio.run(main())
-
-    # Then run the NiceGUI app
-    # Note: In practice, you would want to generate the mermaid code
-    # before starting NiceGUI, or use the asyncio pattern properly
-    logger.info("")
-    logger.info("=" * 60)
-    logger.info("To run the NiceGUI DAG visualization demo:")
-    logger.info('1. Install the extra: pip install "taskiq-flow[nicegui]"')
-    logger.info("2. Run: python -m examples.nicegui_dag_demo")
-    logger.info("3. Open http://127.0.0.1:8080 in your browser")
-    logger.info("=" * 60)
-    logger.info("")
-    logger.info("The Mermaid diagram code has been generated above.")
-    logger.info("You can also view the DAG by running the NiceGUI app:")
-    logger.info(
-        "  python -c 'from examples.nicegui_dag_demo import\
-                run_nicegui_app; run_nicegui_app()'",
-    )
+    run_nicegui_app()
