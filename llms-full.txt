@@ -3237,19 +3237,45 @@ def dag_viewer_page() -> None:
     ui.label("Data Processing Pipeline").style("font-size: 18px;")
     ui.separator()
 
-    if mermaid_diagram_global:
-        ui.markdown(f"""```mermaid\n{mermaid_diagram_global}\n```""")
-    else:
+    if dag_global is None:
         ui.label("No DAG to display").style("color: red;")
+        return
+
+    viewer = view_dag(dag_global)  # Mermaid diagram + details table
 
     ui.separator()
     ui.label("DAG Statistics:").style("font-weight: bold;")
+    viewer.render_critical_path()
+    viewer.render_parallel_groups()
 
 ui.run(title="TaskIQ Flow DAG Viewer", port=8080)
 ```
 
-NiceGUI renders `ui.markdown()` content server-side, and Mermaid.js is loaded
-client-side to render the diagram in the browser.
+`view_dag()` renders the Mermaid diagram (drawn by Mermaid.js in the browser)
+and a details table; clicking a node shows its inputs, output and status.
+
+### DAGViewer components
+
+`taskiq_flow.integration.nicegui` (extra: `pip install "taskiq-flow[nicegui]"`)
+ships ready-made components; call them inside a `@ui.page`:
+
+| Component | What it renders |
+|-----------|-----------------|
+| `view_dag(dag, interactive=True)` | Mermaid diagram + details table (click a node for its details); returns the `DAGViewer` |
+| `DAGViewer(dag).render_mermaid()` | Mermaid diagram only |
+| `DAGViewer.render_graph()` | Zoomable graph (ECharts), one column per level; `render_with_cytoscape()` is an alias |
+| `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Longest dependency chain / tasks runnable together |
+| `DAGViewer.set_status_data({"task": "running"})` | Colours nodes: pending, running, completed, failed, skipped |
+| `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Same view, refreshed on a timer from `status_source` (sync or async) |
+
+```python
+from taskiq_flow.integration.nicegui import LiveDAGPreview
+
+@ui.page("/live")
+def live() -> None:
+    preview = LiveDAGPreview(update_interval=2, status_source=get_statuses)
+    preview.start(dag)
+```
 
 ---
 
@@ -3307,7 +3333,7 @@ Orientation values:
 ### Prerequisites
 
 ```bash
-pip install nicegui "taskiq-flow[all]"
+pip install "taskiq-flow[nicegui]"
 ```
 
 ### Option 1 — Build DAG and start NiceGUI
@@ -3354,7 +3380,7 @@ NiceGUI app (`run_nicegui_app()`) because:
 |------|----------|
 | `MermaidGenerator` | Static diagrams (docs, wikis, README) |
 | `DAGVisualizer` | NetworkX-based analysis, JSON/DOT/ Cytoscape exports |
-| `DAGViewer` (NiceGUI) | Experimental placeholder, not implemented yet (raises `NotImplementedError`) |
+| `DAGViewer` (NiceGUI) | Diagram, details table, live status colours (`pip install "taskiq-flow[nicegui]"`) |
 
 ---
 
@@ -15518,19 +15544,46 @@ def page_visualisation_dag() -> None:
     ui.label("Pipeline de Traitement de Données").style("font-size: 18px;")
     ui.separator()
 
-    if mermaid_diagramme_global:
-        ui.markdown(f"""```mermaid\n{mermaid_diagramme_global}\n```""")
-    else:
+    if dag_global is None:
         ui.label("Aucun DAG à afficher").style("color: red;")
+        return
+
+    viewer = view_dag(dag_global)  # diagramme Mermaid + tableau de détails
 
     ui.separator()
     ui.label("Statistiques du DAG:").style("font-weight: bold;")
+    viewer.render_critical_path()
+    viewer.render_parallel_groups()
 
 ui.run(title="Visionneuse DAG TaskIQ Flow", port=8080)
 ```
 
-NiceGUI interprète le contenu `ui.markdown()` côté serveur, et Mermaid.js
-charge le rendu du diagramme côté navigateur.
+`view_dag()` affiche le diagramme Mermaid (dessiné par Mermaid.js dans le
+navigateur) et un tableau de détails ; un clic sur un nœud montre ses entrées,
+sa sortie et son statut.
+
+### Composants DAGViewer
+
+`taskiq_flow.integration.nicegui` (extra : `pip install "taskiq-flow[nicegui]"`)
+fournit des composants prêts à l'emploi, à appeler dans une `@ui.page` :
+
+| Composant | Ce qu'il affiche |
+|-----------|------------------|
+| `view_dag(dag, interactive=True)` | Diagramme Mermaid + tableau de détails (clic sur un nœud pour ses détails) ; renvoie le `DAGViewer` |
+| `DAGViewer(dag).render_mermaid()` | Diagramme Mermaid seul |
+| `DAGViewer.render_graph()` | Graphe zoomable (ECharts), une colonne par niveau ; `render_with_cytoscape()` en est un alias |
+| `DAGViewer.render_critical_path()` / `render_parallel_groups()` | Plus longue chaîne de dépendances / tâches exécutables ensemble |
+| `DAGViewer.set_status_data({"tache": "running"})` | Colore les nœuds : pending, running, completed, failed, skipped |
+| `LiveDAGPreview(update_interval=1.0, status_source=fn).start(dag)` | Même vue, rafraîchie par un timer depuis `status_source` (sync ou async) |
+
+```python
+from taskiq_flow.integration.nicegui import LiveDAGPreview
+
+@ui.page("/live")
+def live() -> None:
+    preview = LiveDAGPreview(update_interval=2, status_source=get_statuses)
+    preview.start(dag)
+```
 
 ---
 
@@ -15588,7 +15641,7 @@ Valeurs d'orientation :
 ### Prérequis
 
 ```bash
-pip install nicegui "taskiq-flow[all]"
+pip install "taskiq-flow[nicegui]"
 ```
 
 ### Option 1 — Construire le DAG et démarrer NiceGUI
@@ -15635,7 +15688,7 @@ NiceGUI (`run_nicegui_app()`) car :
 |-------|-------------|
 | `MermaidGenerator` | Diagrammes statiques (docs, wikis, README) |
 | `DAGVisualizer` | Analyse NetworkX, exports JSON/DOT/Cytoscape |
-| `DAGViewer` (NiceGUI) | Expérimental, pas encore implémenté (lève `NotImplementedError`) |
+| `DAGViewer` (NiceGUI) | Diagramme, tableau de détails, couleurs de statut en direct (`pip install "taskiq-flow[nicegui]"`) |
 
 ---
 
@@ -25140,7 +25193,7 @@ Mermaid.js depuis un pipeline DataflowPipeline et l'affiche dans une
 application web interactive construite avec NiceGUI.
 
 Permissions d'exécution :
-    - Dépendances : pip install nicegui taskiq-flow[all]
+    - Dépendances : pip install "taskiq-flow[nicegui]"
     - Lancement   : python examples/nicegui_dag_demo.py
 
 Auteur: SoniqueBay Team
@@ -25238,16 +25291,18 @@ async def main() -> None:
     mermaid_code = mermaid_gen.to_mermaid_with_styling()
 
     # Store for the NiceGUI app
-    global mermaid_diagram_global  # noqa: PLW0603
+    global mermaid_diagram_global, dag_global  # noqa: PLW0603
     mermaid_diagram_global = mermaid_code
+    dag_global = dag
 
     # logger.info the mermaid diagram for reference
     logger.info("Mermaid diagram code:")
     logger.info(mermaid_code)
 
 
-# Global to store mermaid diagram
+# Globals filled by main() for the NiceGUI page
 mermaid_diagram_global = ""
+dag_global: Any = None
 
 
 def run_nicegui_app() -> None:
@@ -25258,9 +25313,11 @@ def run_nicegui_app() -> None:
     Install with: pip install nicegui
     """
     try:
-        from nicegui import ui  # type: ignore # noqa: PLC0415
+        from nicegui import ui  # noqa: PLC0415
+
+        from taskiq_flow.integration.nicegui import view_dag  # noqa: PLC0415
     except ImportError:
-        logger.error("NiceGUI is not installed. Install with: pip install nicegui")
+        logger.error('NiceGUI is not installed: pip install "taskiq-flow[nicegui]"')
         raise
 
     @ui.page("/")
@@ -25273,19 +25330,18 @@ def run_nicegui_app() -> None:
         ui.label("Data Processing Pipeline").style("font-size: 18px;")
         ui.separator()
 
-        # Display the Mermaid diagram
-        if mermaid_diagram_global:
-            ui.markdown(f"""
-```mermaid
-{mermaid_diagram_global}
-```
-            """)
-        else:
+        if dag_global is None:
             ui.label("No DAG to display").style("color: red;")
+            return
 
-        # Display DAG statistics
+        # Diagram + details table (click a node for its details)
+        viewer = view_dag(dag_global)
+
+        # DAG statistics
         ui.separator()
         ui.label("DAG Statistics:").style("font-weight: bold;")
+        viewer.render_critical_path()
+        viewer.render_parallel_groups()
 
     ui.run(title="TaskIQ Flow DAG Viewer", port=8080)
 
@@ -25300,7 +25356,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     logger.info("")
     logger.info("=" * 60)
     logger.info("To run the NiceGUI DAG visualization demo:")
-    logger.info("1. Make sure you have nicegui installed: pip install nicegui")
+    logger.info('1. Install the extra: pip install "taskiq-flow[nicegui]"')
     logger.info("2. Run: python -m examples.nicegui_dag_demo")
     logger.info("3. Open http://127.0.0.1:8080 in your browser")
     logger.info("=" * 60)
