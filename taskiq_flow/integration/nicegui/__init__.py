@@ -8,6 +8,6 @@ Auteur: SoniqueBay Team
 Version: 1.0.2
 """
 
-from taskiq_flow.integration.nicegui.mermaid import MermaidGenerator
+from taskiq_flow.visualization.mermaid import MermaidGenerator
 
 __all__ = ["MermaidGenerator"]

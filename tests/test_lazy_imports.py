@@ -50,3 +50,13 @@ def test_metrics_reexports_collector_and_middleware() -> None:
 
     assert MetricsCollector is Collector
     assert MetricsMiddleware is Middleware
+
+
+def test_nicegui_package_imports() -> None:
+    """taskiq_flow.integration.nicegui imported a module that does not exist."""
+    from taskiq_flow.integration.nicegui import MermaidGenerator  # noqa: PLC0415
+    from taskiq_flow.visualization.mermaid import (  # noqa: PLC0415
+        MermaidGenerator as Original,
+    )
+
+    assert MermaidGenerator is Original
