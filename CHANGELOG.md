@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- version list -->
 
+## v2.0.0 (2026-12-22)
+
+### Bug Fixes
+
+- **deps**: Make the api extra self-sufficient
+  ([#60](https://github.com/dorel14/taskiq-flow/pull/60),
+  [`936ea18`](https://github.com/dorel14/taskiq-flow/commit/936ea187fa2e9fbc1b6315aa35f7177229982944))
+
+### Documentation
+
+- Auto-update llms context files
+  ([`15aba00`](https://github.com/dorel14/taskiq-flow/commit/15aba00ac239e840d5f615a67412d7a39442496d))
+
+- Auto-update llms context files
+  ([`002eeb3`](https://github.com/dorel14/taskiq-flow/commit/002eeb36f4540c46eabef56b10fd48f576c4ecc2))
+
+- Auto-update llms context files
+  ([`76bb44d`](https://github.com/dorel14/taskiq-flow/commit/76bb44d2c2a04eb9307e5c29950afd6c0eb90fbf))
+
+### Features
+
+- Slim core dependencies down to taskiq and pydantic
+  ([#58](https://github.com/dorel14/taskiq-flow/pull/58),
+  [`eddf059`](https://github.com/dorel14/taskiq-flow/commit/eddf05936c2ea21ed893107d3bc1a52c460930c4))
+
+### Breaking Changes
+
+- `pip install taskiq-flow` now only installs taskiq and pydantic. Install the matching extra (api,
+  viz, redis, storage, metrics, resources) or `taskiq-flow[all]`.
+
+
 ## v1.5.0 (2026-12-22)
 
 ### Bug Fixes
