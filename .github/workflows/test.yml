@@ -1,12 +1,19 @@
 name: Testing taskiq-flow
 
-on: pull_request
+on:
+  pull_request:
+  # macOS runners are rarely free during the day: macOS runs nightly (UTC)
+  # on master, or by hand from the Actions tab.
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   lint:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -60,7 +67,7 @@ jobs:
     strategy:
       matrix:
         py_version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
-        os: [ ubuntu-latest, windows-latest, macos-latest ]
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["macos-latest"]') }}
     runs-on: "${{ matrix.os }}"
     permissions:
       contents: read
@@ -82,6 +89,7 @@ jobs:
       - name: Run pytest check
         run: uv run pytest -vv -n auto .
   pytest-redis:
+    if: github.event_name == 'pull_request'
     # Redis-backed tests are skipped in the matrix above (no Redis server);
     # service containers only run on Linux runners, hence a dedicated job.
     runs-on: ubuntu-latest
@@ -114,3 +122,24 @@ jobs:
           uv run pytest -vv -n auto
           tests/test_cache_redis.py tests/test_storage_redis.py
           tests/test_tracking/test_redis_storage.py
+  install-check:
+    # The test jobs install every extra, which hides missing runtime
+    # dependencies: install the built wheel alone and import the package.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+          python-version: "3.12"
+      - name: Import the wheel in a clean environment
+        run: |
+          uv build --wheel -o dist
+          uv venv --clear clean-env
+          VIRTUAL_ENV=clean-env uv pip install dist/*.whl
+          clean-env/bin/python -I -c "import taskiq_flow; print(taskiq_flow.__version__)"
