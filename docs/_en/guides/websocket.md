@@ -97,10 +97,10 @@ ws.onmessage = (event) => {
             showPipelineStarted();
             break;
         case 'StepStartEvent':
-            showStepProgress(eventData.step_name);
+            showStepProgress(eventData.task_name);
             break;
         case 'StepCompleteEvent':
-            updateProgress(eventData.step_name, eventData.duration_ms);
+            updateProgress(eventData.task_name, eventData.result);
             break;
         case 'PipelineCompleteEvent':
             showResults(eventData.result);
@@ -124,9 +124,7 @@ All events are JSON-serializable with a `type` field indicating the event kind.
 {
   "type": "PipelineStartEvent",
   "pipeline_id": "demo_workflow",
-  "pipeline_type": "sequential",
-  "timestamp": "2026-04-29T18:50:19+02:00",
-  "input": {...}
+  "timestamp": "2026-04-29T18:50:19+02:00"
 }
 ```
 
@@ -138,7 +136,7 @@ Emitted when a pipeline begins execution.
 {
   "type": "StepStartEvent",
   "pipeline_id": "demo_workflow",
-  "step_name": "process_data",
+  "task_name": "process_data",
   "step_index": 2,
   "task_id": "abc123",
   "timestamp": "2026-04-29T18:50:19.5+02:00"
@@ -153,10 +151,9 @@ Emitted before each step starts.
 {
   "type": "StepCompleteEvent",
   "pipeline_id": "demo_workflow",
-  "step_name": "process_data",
+  "task_name": "process_data",
   "step_index": 2,
   "result": {"processed": 42},
-  "duration_ms": 150.5,
   "timestamp": "2026-04-29T18:50:19.7+02:00"
 }
 ```
@@ -169,9 +166,6 @@ Emitted after each step completes successfully.
 {
   "type": "PipelineCompleteEvent",
   "pipeline_id": "demo_workflow",
-  "pipeline_type": "sequential",
-  "status": "COMPLETED",
-  "duration_ms": 1250.3,
   "result": {"final": "output"},
   "timestamp": "2026-04-29T18:50:20.5+02:00"
 }
@@ -185,7 +179,7 @@ Emitted when the entire pipeline finishes successfully.
 {
   "type": "StepErrorEvent",
   "pipeline_id": "demo_workflow",
-  "step_name": "failing_task",
+  "task_name": "failing_task",
   "error": "ValueError: invalid input",
   "timestamp": "2026-04-29T18:50:19.9+02:00"
 }
@@ -278,7 +272,7 @@ class PipelineMonitor {
 // Usage
 monitor = new PipelineMonitor('ws://localhost:8765', 'pipeline_123');
 monitor.on('StepCompleteEvent', (event) => {
-    console.log(`Step ${event.step_name} completed in ${event.duration_ms}ms`);
+    console.log(`Step ${event.task_name} completed:`, event.result);
 });
 monitor.on('PipelineCompleteEvent', (event) => {
     console.log('Pipeline finished with status:', event.status);
@@ -451,26 +445,25 @@ With this setup, workers share event state via Redis Pub/Sub while WebSocket con
 
 ## 7. Filtering Events
 
-Reduce bandwidth by filtering on the server side:
+Clients subscribe to one pipeline through the URL (`/ws/{pipeline_id}`), so
+they only receive its events. Server-side callbacks can filter too:
 
 ```python
-from taskiq_flow.hooks import EventFilter
-
-# Only send events for specific pipelines
-filter = EventFilter(pipeline_ids=['pipeline_1', 'pipeline_2'])
-hook_manager.add_filter(filter)
-
-# Only send step events (not pipeline-level)
-filter = EventFilter(event_types=['StepStartEvent', 'StepCompleteEvent'])
-hook_manager.add_filter(filter)
+hook_manager.register(
+    "StepCompleteEvent",
+    on_step_complete,
+    filter_fn=lambda e: e.pipeline_id in {"pipeline_1", "pipeline_2"},
+)
 ```
+
+There is no filter on what the WebSocket bridge broadcasts for a pipeline.
 
 Client-side filtering also possible:
 
 ```javascript
 monitor.on('StepCompleteEvent', (event) => {
-    if (event.step_name === 'important_step') {
-        highlightStep(event.step_name);
+    if (event.task_name === 'important_step') {
+        highlightStep(event.task_name);
     }
 });
 ```
@@ -589,33 +582,30 @@ For high-volume deployments:
 
 ### 10.1. Authentication
 
-Require authentication tokens on connection:
+The built-in `/ws/{pipeline_id}` route (from `create_visualization_api`) refuses
+connections (code 1008) unless the app has an auth provider and an
+authorization policy. Credentials are read from headers, like HTTP requests:
+`X-API-Key` for `APIKeyAuthProvider`, `Authorization: Bearer <jwt>` for
+`JWTAuthProvider`.
+
+Browsers cannot set headers on a WebSocket: put a reverse proxy in front that
+adds them, or connect from a server-side client:
 
 ```python
-# Server-side validation
-async def authenticate(websocket, token):
-    if not validate_token(token):
-        await websocket.close(code=4001, reason="Unauthorized")
-        return False
-    return True
+import websockets
 
-# Client sends token upon connection
-ws = new WebSocket(`ws://localhost:8765?token=${authToken}`);
+async with websockets.connect(
+    "ws://localhost:8000/ws/my_pipeline",
+    additional_headers={"X-API-Key": api_key},
+) as ws:
+    async for message in ws:
+        print(message)
 ```
 
 ### 10.2. Authorization
 
-Filter events by user permissions:
-
-```python
-class AuthFilter(EventFilter):
-    def __init__(self, user_id, allowed_pipelines):
-        self.user_id = user_id
-        self.allowed = allowed_pipelines
-
-    def should_emit(self, event):
-        return event.pipeline_id in self.allowed
-```
+After authentication, `PipelineAuthorization.can_read(pipeline_id, user)` decides
+whether the user may subscribe. See the [Security Guide]({{ '/en/guides/security/' | relative_url }}).
 
 ### 10.3. Rate Limiting
 

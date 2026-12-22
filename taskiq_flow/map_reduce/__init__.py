@@ -328,7 +328,7 @@ class MapReduce:
             nonlocal completed_chunks
             chunk_results = []
 
-            async def process_item(item: Any, item_idx: int) -> Any:
+            async def process_item(item: Any) -> Any:
                 if semaphore:
                     async with semaphore:
                         return await MapReduce._execute_task(
@@ -347,7 +347,7 @@ class MapReduce:
 
             for i, item in enumerate(chunk):
                 try:
-                    result = await process_item(item, i)
+                    result = await process_item(item)
                     chunk_results.append(result)
                 except Exception as e:
                     logger.warning(

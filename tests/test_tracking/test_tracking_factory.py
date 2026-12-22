@@ -1,9 +1,9 @@
 # mypy: disable-error-code=no-untyped-def
 """Tests for tracking storage factory."""
 
-import sys
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
+import pytest
 from taskiq import InMemoryBroker
 
 from taskiq_flow.broker.detector import BrokerType
@@ -92,27 +92,30 @@ def test_create_with_rabbitmq_broker_with_redis():
     assert isinstance(storage, RedisPipelineStorage)
 
 
-def test_extract_redis_url_with_redis_broker():
-    """Test extracting Redis URL from RedisBroker."""
-    # Mock taskiq_redis import
-    mock_redis_broker = Mock()
-    mock_redis_broker.url = "redis://mock:6379"
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("redis://:p%40w@h:1/2", "redis://:p%40w@h:1/2"),
+        ("rediss://u:p@h2:6380/0", "rediss://u:p@h2:6380/0"),
+        ("redis://localhost", "redis://localhost:6379/0"),
+    ],
+)
+def test_extract_redis_url_from_real_broker(url: str, expected: str) -> None:
+    """taskiq_redis brokers keep no url attribute, only a connection pool."""
+    pytest.importorskip("taskiq_redis")
+    from taskiq_redis import RedisStreamBroker  # noqa: PLC0415
 
-    # Mock the import
-    mock_module = Mock()
-    mock_module.RedisBroker = type(mock_redis_broker)
-    sys.modules["taskiq_redis"] = mock_module
-    sys.modules["taskiq_redis.broker"] = mock_module
+    broker = RedisStreamBroker(url=url)
+    assert TrackingStorageFactory._extract_redis_url(broker) == expected
 
-    try:
-        url = TrackingStorageFactory._extract_redis_url(mock_redis_broker)
-        assert url == "redis://mock:6379"
-    finally:
-        # Clean up
-        if "taskiq_redis" in sys.modules:
-            del sys.modules["taskiq_redis"]
-        if "taskiq_redis.broker" in sys.modules:
-            del sys.modules["taskiq_redis.broker"]
+
+def test_create_with_list_queue_broker_uses_redis() -> None:
+    """Regression: a real Redis broker fell back to in-memory tracking."""
+    pytest.importorskip("taskiq_redis")
+    from taskiq_redis import ListQueueBroker  # noqa: PLC0415
+
+    storage = TrackingStorageFactory.create(ListQueueBroker(url="redis://h:1/0"))
+    assert isinstance(storage, RedisPipelineStorage)
 
 
 def test_extract_redis_url_no_taskiq_redis():
@@ -120,29 +123,6 @@ def test_extract_redis_url_no_taskiq_redis():
     broker = InMemoryBroker()
     url = TrackingStorageFactory._extract_redis_url(broker)
     assert url is None
-
-
-def test_extract_redis_url_redis_broker_no_url():
-    """Test extracting Redis URL from RedisBroker without url attribute."""
-    # Mock taskiq_redis import
-    mock_redis_broker = Mock()
-    # No url attribute
-    del mock_redis_broker.url
-
-    mock_module = Mock()
-    mock_module.RedisBroker = type(mock_redis_broker)
-    sys.modules["taskiq_redis"] = mock_module
-    sys.modules["taskiq_redis.broker"] = mock_module
-
-    try:
-        url = TrackingStorageFactory._extract_redis_url(mock_redis_broker)
-        assert url == "redis://localhost:6379"  # default fallback
-    finally:
-        # Clean up
-        if "taskiq_redis" in sys.modules:
-            del sys.modules["taskiq_redis"]
-        if "taskiq_redis.broker" in sys.modules:
-            del sys.modules["taskiq_redis.broker"]
 
 
 def test_create_with_ttl():

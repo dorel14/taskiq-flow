@@ -150,7 +150,7 @@ ws.onmessage = (event) => {
 
     switch (data.type) {
         case 'StepCompleteEvent':
-            console.log(`Step ${data.step_name} finished:`, data.result);
+            console.log(`Step ${data.task_name} finished:`, data.result);
             break;
         case 'PipelineCompleteEvent':
             console.log('Pipeline finished with status:', data.status);
@@ -173,12 +173,12 @@ When the pipeline runs, the following events are broadcast:
 
 2. **StepStartEvent** (for add_one)
    ```json
-   {"type": "StepStartEvent", "pipeline_id": "websocket_demo", "step_name": "add_one", ...}
+   {"type": "StepStartEvent", "pipeline_id": "websocket_demo", "task_name": "add_one", ...}
    ```
 
 3. **StepCompleteEvent** (for add_one)
    ```json
-   {"type": "StepCompleteEvent", "pipeline_id": "websocket_demo", "step_name": "add_one", "result": 6, "duration_ms": 1.2, ...}
+   {"type": "StepCompleteEvent", "pipeline_id": "websocket_demo", "task_name": "add_one", "result": 6, ...}
    ```
 
 4. **StepStartEvent** (for multiply_by_two)
@@ -241,16 +241,10 @@ pipeline2.pipeline_id = "pipeline_2"
 Clients can subscribe to specific pipeline IDs via `/ws/{pipeline_id}`.
 
 ### Event Filtering
-```python
-from taskiq_flow.hooks import EventFilter
 
-# Only send step completion events
-filter = EventFilter(
-    pipeline_ids=["*"],
-    event_types=["StepCompleteEvent", "PipelineCompleteEvent"]
-)
-hook_manager.add_filter(filter)
-```
+The bridge sends every event of the subscribed pipeline. Filter in the client
+(`if (data.type !== "StepCompleteEvent") return;`) or, for server-side callbacks,
+pass `filter_fn` to `hook_manager.register(...)`.
 
 ---
 

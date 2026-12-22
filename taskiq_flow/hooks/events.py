@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class EventType(str, Enum):
@@ -41,7 +41,8 @@ class PipelineEvent(BaseModel):
     """Base event for pipeline lifecycle."""
 
     pipeline_id: str
-    timestamp: datetime = datetime.now(timezone.utc)
+    # default_factory: a plain default is evaluated once, at import time
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     event_type: EventType = EventType.PIPELINE_START
 
 
@@ -109,7 +110,7 @@ class StepRetryEvent(PipelineEvent):
 
 
 class StepSkipEvent(PipelineEvent):
-    """Event fired when a step is skipped."""
+    """Event for a skipped step. Reserved: not emitted yet."""
 
     event_type: EventType = EventType.STEP_SKIP
     step_index: int
@@ -127,7 +128,7 @@ class PipelineErrorEvent(PipelineEvent):
 
 
 class PipelineSkipEvent(PipelineEvent):
-    """Event fired when pipeline is skipped."""
+    """Event for a skipped pipeline. Reserved: not emitted yet."""
 
     event_type: EventType = EventType.PIPELINE_SKIP
     reason: str

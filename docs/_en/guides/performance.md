@@ -109,56 +109,59 @@ for parallel in [5, 10, 20, 50]:
 {% endraw %}
 Find the **knee of the curve** — point where increasing parallelism yields diminishing returns.
 
-### 2.3. Global Parallelism Limit
+### 2.3. Parallelism Limit
 
-Set a global cap across all pipelines:
+There is no process-wide limit. Cap concurrency per pipeline:
 
 {% raw %}
 ```python
-from taskiq_flow.optimization.parallel import set_max_parallel_tasks
-
-set_max_parallel_tasks(100)  # Never exceed 100 concurrent tasks globally
+pipeline = DataflowPipeline.from_tasks(broker, [load, process, save])
+pipeline.with_options(max_parallel=100)
 ```
 {% endraw %}
-Useful in multi-tenant systems to prevent one pipeline from starving others.
+For a global cap, size your worker pool (`taskiq worker --workers N --max-async-tasks M`).
 
 ---
 
-## 3. Resource-Aware Scheduling
+## 3. Resource-Aware Scheduling (experimental)
 
-Taskiq-Flow can schedule tasks based on CPU/RAM requirements (requires resource-aware worker pool — advanced).
+`ExecutionEngine` can shrink a level's parallelism from current CPU/RAM usage.
+It is **experimental** (it emits `ExperimentalFeatureWarning`) and is only
+reachable by building the engine yourself; `DataflowPipeline` does not enable it.
 
-### 3.1. Annotating Tasks with Resource Needs
+### 3.1. Declaring Resource Needs
 
 {% raw %}
 ```python
-from taskiq_flow import CPUProfile, RAMProfile
-
 @broker.task
-@CPUProfile(cpu_units=2)  # Needs 2 CPU cores
-@RAMProfile(ram_mb=4096)   # Needs 4GB RAM
-def heavy_computation(data):
-    # Will only run on workers with sufficient resources
-    pass
+@pipeline_task(
+    output="features",
+    resources={"estimated_memory_mb": 4096, "estimated_cpu_cores": 2.0},
+)
+async def heavy_computation(data): ...
 ```
 {% endraw %}
-### 3.2. Resource-Aware Worker Pool
+These hints are stored in the task metadata. They are **not** passed to the
+engine automatically: give them through `resource_profiles` (below).
+
+### 3.2. Enabling It on the Engine
 
 {% raw %}
 ```python
-from taskiq_flow import ResourceAwareWorkerPool
+from taskiq_flow import ExecutionEngine
 
-pool = ResourceAwareWorkerPool(
-    workers=[
-        {"cpu_cores": 8, "ram_gb": 32, "labels": {"gpu": True}},
-        {"cpu_cores": 4, "ram_gb": 16, "labels": {"gpu": False}},
-    ]
+engine = ExecutionEngine(
+    broker=broker,
+    dag=dag,
+    resource_aware=True,
+    resource_profiles={
+        "heavy_computation": {"estimated_memory_mb": 4096, "estimated_cpu_cores": 2.0},
+    },
 )
-
-# Tasks are automatically routed to compatible workers
 ```
 {% endraw %}
-**Note**: This feature requires custom worker implementation; standard brokers ignore resource profiles.
+**Note**: this only limits how many tasks of a level are sent at once from
+this process. Routing a task to a worker with enough resources is not supported.
 
 ---
 
@@ -203,15 +206,15 @@ Pipeline results stay in tracking storage. Clean up after you're done:
 
 {% raw %}
 ```python
-# After processing, delete pipeline record
-await tracking.delete_pipeline(pipeline.pipeline_id)
+# There is no per-pipeline delete: purge records older than a TTL
+removed = await tracking.cleanup(ttl_seconds=86400)
 ```
 {% endraw %}
 Or set TTL on storage:
 
 {% raw %}
 ```python
-RedisPipelineStorage(redis, ttl_seconds=86400)  # Auto-delete after 1 day
+RedisPipelineStorage(redis_url, ttl_seconds=86400)  # Auto-delete after 1 day
 ```
 {% endraw %}
 ---
@@ -220,13 +223,14 @@ RedisPipelineStorage(redis, ttl_seconds=86400)  # Auto-delete after 1 day
 
 ### 5.1. Built-in Timing
 
-Each step records duration automatically (with tracking enabled):
+Each step records start and end timestamps (with tracking enabled):
 
 {% raw %}
 ```python
 status = await tracking.get_status(pipeline_id)
 for step in status.steps:
-    print(f"{step.name}: {step.duration_ms}ms")
+    if step.started_at and step.finished_at:
+        print(f"{step.task_name}: {(step.finished_at - step.started_at).total_seconds():.3f}s")
 ```
 {% endraw %}
 Identify slowest steps → optimization targets.
@@ -464,8 +468,9 @@ async def benchmark(pipeline, iterations=10):
 {% raw %}
    ```python
    status = await tracking.get_status(pipeline_id)
-   slowest = max(status.steps, key=lambda s: s.duration_ms)
-   print(f"Slowest step: {slowest.name} at {slowest.duration_ms}ms")
+   done = [s for s in status.steps if s.started_at and s.finished_at]
+   slowest = max(done, key=lambda s: s.finished_at - s.started_at)
+   print(f"Slowest step: {slowest.task_name}")
    ```
 {% endraw %}
 2. Profile with cProfile to see where time is spent

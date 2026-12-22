@@ -36,3 +36,17 @@ def test_unknown_attribute_still_raises() -> None:
 
     with pytest.raises(AttributeError):
         _ = pipeline_module.DoesNotExist  # type: ignore[attr-defined]
+
+
+def test_metrics_reexports_collector_and_middleware() -> None:
+    """taskiq_flow.metrics re-exports MetricsCollector and MetricsMiddleware lazily."""
+    from taskiq_flow.metrics import MetricsCollector, MetricsMiddleware  # noqa: PLC0415
+    from taskiq_flow.metrics.collector import (  # noqa: PLC0415
+        MetricsCollector as Collector,
+    )
+    from taskiq_flow.metrics.middleware import (  # noqa: PLC0415
+        MetricsMiddleware as Middleware,
+    )
+
+    assert MetricsCollector is Collector
+    assert MetricsMiddleware is Middleware

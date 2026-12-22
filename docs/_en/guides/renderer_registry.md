@@ -38,8 +38,7 @@ from taskiq_flow.visualization.dag_visualizer import DAGVisualizer
 from taskiq_flow.dataflow.dag import DAG
 
 graph = dag_builder.build()  # returns a DAG
-visualizer = DAGVisualizer()
-data = visualizer.to_json(graph)
+data = DAGVisualizer.to_json(dag)
 ```
 
 **Output** — a dictionary with `nodes` and `edges`:
@@ -61,8 +60,7 @@ data = visualizer.to_json(graph)
 ```python
 from taskiq_flow.visualization.dag_visualizer import DAGVisualizer
 
-visualizer = DAGVisualizer()
-dot = visualizer.to_dot(dag, format="png")
+dot = DAGVisualizer.to_dot(dag)
 
 with open("pipeline.dot", "w") as f:
     f.write(dot)
@@ -74,11 +72,10 @@ Render with Graphviz:
 dot -Tpng pipeline.dot -o pipeline.png
 ```
 
-### Method: `DAGVisualizer.to_ascii(dag)`
+### Method: `DAGVisualizer.print_ascii(dag)`
 
 ```python
-ascii_art = visualizer.to_ascii(dag)
-print(ascii_art)
+DAGVisualizer.print_ascii(dag)
 ```
 
 Example output:
@@ -145,9 +142,8 @@ dot_repr = pipeline.visualize_dot()
 # ASCII representation (for terminal/debug)
 pipeline.print_dag()
 
-# Check if DAG is valid
-if pipeline.is_dag_valid():
-    print("DAG is valid — no cycles")
+# No validity check needed: DataflowPipeline.from_tasks() already runs
+# DAGBuilder.validate_dag() and raises ValueError on cycles or missing inputs
 ```
 
 ## Using Visualizations in FastAPI
@@ -181,7 +177,7 @@ async def get_dag_ascii(pipeline_id: str):
 |------|-----|
 | JSON for web UI / API | `pipeline.visualize()` or `DAGVisualizer.to_json()` |
 | DOT for Graphviz | `pipeline.visualize_dot()` or `DAGVisualizer.to_dot()` |
-| ASCII for terminal | `pipeline.print_dag()` or `DAGVisualizer.to_ascii()` |
+| ASCII for terminal | `pipeline.print_dag()` or `DAGVisualizer.print_ascii(dag)` |
 | Mermaid.js flowchart | `MermaidGenerator(dag).to_mermaid()` |
 
 > **Note**: The `taskiq_flow.renderer_registry` module and `register_renderer()` function referenced in earlier documentation do **not exist** in the codebase. DAG rendering uses the `DAGVisualizer` and `MermaidGenerator` classes directly — there is no unified renderer registry.

@@ -116,20 +116,19 @@ Le tracking manager **doit** être attaché **avant** l'appel à `pipeline.kiq()
 
 ### Inspection Statut
 
-Après exécution, l'objet `PipelineStatus` contient:
+Après exécution, l'objet `PipelineStatusInfo` contient:
 
 - `status` — Statut global (`COMPLETED`, `FAILED`, etc.)
-- `steps` — Liste d'objets `StepStatus`, un par étape
-- `started_at` / `completed_at` — Horodatages
-- `duration_ms` — Temps exécution total
+- `steps` — Liste d'objets `StepStatusInfo`, un par étape
+- `started_at` / `finished_at` — Horodatages
 - `result` — Valeur retour finale (si terminé)
 
-Chaque `StepStatus` inclut:
+Chaque `StepStatusInfo` inclut:
 
-- `step_name` — Nom de la tâche
+- `task_name` — Nom de la tâche
 - `status` — Statut de l'étape
-- `duration_ms` — Durée d'exécution
-- `result` — Valeur de retour
+- `started_at` / `finished_at` — Horodatages
+- `error` — Message d'erreur si l'étape a échoué
 
 ---
 
@@ -150,9 +149,11 @@ Vous verrez aussi logs des appels slow_task avec délais 1 seconde.
 
 ```python
 for step in status.steps:
-    logger.info(f"Étape '{step.step_name}' a pris {step.duration_ms:.0f}ms")
-    if step.result:
-        logger.info(f"  Résultat: {step.result}")
+    if step.started_at and step.finished_at:
+        secondes = (step.finished_at - step.started_at).total_seconds()
+        logger.info(f"Étape '{step.task_name}' a pris {secondes:.2f}s")
+    if step.error:
+        logger.info(f"  Erreur: {step.error}")
 ```
 
 ### Suivre Multiples Pipelines

@@ -91,19 +91,18 @@ DAG structure:
 from taskiq_flow.visualization.dag_visualizer import DAGVisualizer
 
 dag = pipeline.build_dag()
-visualizer = DAGVisualizer(dag)
 
 # JSON export
-json_data = visualizer.to_json()
+json_data = DAGVisualizer.to_json(dag)
 print(f"Nodes: {len(json_data['nodes'])}")
 print(f"Edges: {len(json_data['edges'])}")
 
 # Critical path
-critical_path = visualizer.detect_critical_path()
+critical_path = DAGVisualizer.detect_critical_path(dag)
 print(f"Critical path: {' -> '.join(critical_path)}")
 
 # Parallel groups
-parallel_groups = visualizer.find_parallelizable_groups()
+parallel_groups = DAGVisualizer.find_parallelizable_groups(dag)
 print(f"Parallel groups: {len(parallel_groups)} levels")
 for i, group in enumerate(parallel_groups):
     print(f"  Level {i}: {group}")
@@ -140,8 +139,7 @@ flowchart LR
 ### 4. ASCII Art (Terminal)
 
 ```python
-ascii_art = visualizer.visualize_ascii()
-print(ascii_art)
+DAGVisualizer.print_ascii(dag)
 ```
 
 Output:
@@ -160,7 +158,7 @@ extract_features
 ### 5. Graphviz DOT Export
 
 ```python
-dot = visualizer.to_graphviz()
+dot = DAGVisualizer.to_dot(dag)
 # Save and render: dot -Tpng pipeline.dot -o pipeline.png
 ```
 
@@ -169,7 +167,7 @@ dot = visualizer.to_graphviz()
 ### 6. Cytoscape JSON (Web)
 
 ```python
-cytoscape = visualizer.to_cytoscape_json()
+cytoscape = DAGVisualizer.to_cytoscape_json(dag)
 # Contains nodes[] and edges[] ready for Cytoscape.js
 ```
 
@@ -230,9 +228,9 @@ digraph "audio_analysis_demo" {
 | `to_json()` | dict | API responses, web UIs |
 | `detect_critical_path()` | list[str] | Find bottleneck tasks |
 | `find_parallelizable_groups()` | list[list[str]] | Optimize parallelism |
-| `to_graphviz()` | str | Graphviz rendering |
+| `to_dot(dag)` | str | Graphviz rendering |
 | `to_cytoscape_json()` | dict | Interactive web viz |
-| `visualize_ascii()` | str | Terminal debugging |
+| `print_ascii(dag)` | None (prints) | Terminal debugging |
 
 ### MermaidGenerator Methods
 

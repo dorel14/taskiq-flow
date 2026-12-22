@@ -353,6 +353,7 @@ class PipelineVisualizationAPI:
 def create_visualization_api(
     broker: AsyncBroker,
     app: FastAPI | None = None,
+    config: TaskiqFlowConfig | None = None,
 ) -> PipelineVisualizationAPI:
     """
     Create a pipeline visualization API.
@@ -360,12 +361,13 @@ def create_visualization_api(
     Args:
         broker: TaskIQ broker instance
         app: Optional FastAPI app instance
+        config: Security/metrics configuration (loaded from env if None)
 
     Returns:
         PipelineVisualizationAPI instance
 
     """
-    return PipelineVisualizationAPI(broker, app)
+    return PipelineVisualizationAPI(broker, app, config)
 
 
 __all__ = [

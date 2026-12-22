@@ -14,347 +14,204 @@ color_scheme: dark
 
 ## PipelineTrackingManager
 
-Coordinateur central pour enregistrer et récupérer les données d'exécution des pipelines.
+Enregistre et restitue le statut d'exécution des `Pipeline` séquentiels.
 
 ```python
 from taskiq_flow import PipelineTrackingManager
+from taskiq_flow.tracking import InMemoryPipelineStorage
 
-tracking = PipelineTrackingManager()
-tracking = tracking.with_auto_storage(broker)
-# or
-tracking = tracking.with_storage(InMemoryPipelineStorage())
+tracking = PipelineTrackingManager(InMemoryPipelineStorage())
+# ou choisir le stockage selon le type de broker
+tracking = PipelineTrackingManager().with_auto_storage(broker)
 ```
 
-**Configuration**:
+**Constructeur** : `PipelineTrackingManager(storage=None)`. `storage` est un `PipelineStorage`
+ou n'importe quel `BaseStorageAdapter` (voir [Stockage]({{ '/fr/api/storage/' | relative_url }})).
+
+**Choix du stockage** (`with_auto_storage(broker, redis_url=None, ttl_seconds=3600)`) :
+
+| Broker | Stockage choisi |
+|--------|-----------------|
+| Broker Redis | `RedisPipelineStorage` (URL lue sur le broker si non fournie) |
+| RabbitMQ / Kafka | `RedisPipelineStorage` si `redis_url` est fourni, sinon mémoire |
+| Autre (`InMemoryBroker`, …) | `InMemoryPipelineStorage` |
+
+---
+
+## Brancher le suivi sur un Pipeline
+
+Il faut deux choses : le pipeline crée l'enregistrement, et le `PipelineMiddleware`
+le met à jour à chaque étape.
 
 ```python
-tracking = PipelineTrackingManager(
-    storage=None,         # Optional pre-configured storage
-    max_history=1000,    # Max pipeline records (memory store only)
-    auto_cleanup=True    # Auto-purge old records
-)
+from taskiq_flow import Pipeline, PipelineMiddleware
+
+broker.add_middlewares(PipelineMiddleware(tracking_manager=tracking))
+
+pipeline = Pipeline(broker, first_task).call_next(second_task)
+pipeline.with_tracking(tracking)  # ou with_tracking(manager=tracking)
+
+task = await pipeline.kiq(data)
+status = await tracking.get_status(pipeline.pipeline_id)
 ```
-
-**Sélection stockage** (via `with_auto_storage`):
-
-| Broker | Stockage auto-sélectionné |
-|--------|-------------------------|
-| `InMemoryBroker` | `InMemoryPipelineStorage` |
-| `RedisBroker` | `RedisPipelineStorage` |
-| Autre | Fallback mémoire |
 
 ---
 
 ## Méthodes
 
-### Attacher aux Pipelines
+### Consultation
 
 ```python
-pipeline = Pipeline(broker).with_tracking(tracking)
-# or
-pipeline.with_tracking(tracking)  # in-place modification
+status = await tracking.get_status(pipeline_id)        # PipelineStatusInfo | None
+recent = await tracking.list_recent(limit=10)          # list[PipelineStatusInfo]
 ```
 
-The tracking manager **must** be attached **before** calling `pipeline.kiq()`.
-
-### Interroger les Statuts
+### Enregistrement (appelé par `PipelineMiddleware`, rarement à la main)
 
 ```python
-# Get status of specific pipeline execution
-status = await tracking.get_status(pipeline_id: str) -> PipelineStatus | None
-
-# List all tracked pipelines
-all_statuses = await tracking.list_pipelines(
-    filter_status: str | None = None,  # Filter by status
-    limit: int = 100
-) -> list[PipelineStatus]
-
-# Get execution history
-history = await tracking.get_history(
-    since: datetime | None = None,
-    until: datetime | None = None,
-    limit: int = 100
-) -> list[PipelineStatus]
+await tracking.initiate(pipeline_id, total_steps)
+await tracking.mark_pipeline_started(pipeline_id)
+await tracking.mark_step_started(pipeline_id, step_index, task_id, task_name)
+await tracking.mark_step_completed(pipeline_id, step_index)
+await tracking.mark_step_failed(pipeline_id, step_index, error)
+await tracking.mark_pipeline_completed(pipeline_id, result)
+await tracking.mark_pipeline_failed(pipeline_id, error)
 ```
 
 ### Maintenance
 
 ```python
-# Delete specific pipeline record
-await tracking.delete_pipeline(pipeline_id: str)
-
-# Delete records older than N days
-deleted = await tracking.cleanup_older_than(days: int = 30) -> int
-
-# Get aggregated metrics
-metrics = await tracking.get_metrics(
-    days: int = 7
-) -> TrackingMetrics
+removed = await tracking.cleanup(ttl_seconds=3600)  # nombre d'enregistrements supprimés
 ```
 
-### Event Listeners
+### Réagir aux événements
+
+Le manager n'a pas d'API de listeners. Pour réagir aux événements, enregistrez
+des callbacks sur un `HookManager` (voir [WebSocket]({{ '/fr/api/websocket/' | relative_url }})) :
 
 ```python
-class MyListener:
-    async def on_pipeline_start(self, pipeline_id: str):
-        print(f"Pipeline {pipeline_id} démarré")
+from taskiq_flow.hooks import HookManager
 
-    async def on_pipeline_complete(self, pipeline_id: str, status: PipelineStatus):
-        alert_if_failed(status)
+hooks = HookManager()
 
-listener = MyListener()
-tracking.add_listener(listener)
+async def on_failed(event):
+    await send_alert(event.pipeline_id)
+
+hooks.register("PipelineErrorEvent", on_failed)  # ou EventType.PIPELINE_ERROR
+broker.add_middlewares(PipelineMiddleware(tracking_manager=tracking, hook_manager=hooks))
 ```
-
-**Hooks écouteur** (tous optionnels):
-
-- `on_pipeline_start(pipeline_id)`
-- `on_step_start(pipeline_id, step_name)`
-- `on_step_complete(pipeline_id, step_name, result)`
-- `on_pipeline_complete(pipeline_id, statut)`
-- `on_pipeline_error(pipeline_id, error)`
 
 ---
 
-## Backends de Stockage
+## Backends de stockage
 
 ### InMemoryPipelineStorage
 
 ```python
 from taskiq_flow.tracking import InMemoryPipelineStorage
 
-storage = InMemoryPipelineStorage(max_records=1000)
-tracking = PipelineTrackingManager().with_storage(storage)
+storage = InMemoryPipelineStorage(ttl_seconds=3600)
 ```
 
-**Characteristics**:
-- Zero configuration
-- Fast (no I/O)
-- **Not shared between workers**
-- Lost on process restart
-- Good for: development, testing, single-process
-
-**Parameters**:
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `max_records` | `int` | 1000 | Maximum pipeline records to keep (LRU eviction) |
-
----
+- Aucune configuration, pas d'I/O
+- **Non partagé entre workers**, perdu au redémarrage
+- Les enregistrements plus vieux que `ttl_seconds` sont purgés
+- Pour le développement, les tests, un seul processus
 
 ### RedisPipelineStorage
 
 ```python
 from taskiq_flow.tracking import RedisPipelineStorage
-import redis.asyncio as redis
 
-redis_client = redis.Redis(host="localhost", port=6379, decode_responses=True)
-storage = RedisPipelineStorage(
-    redis_client,
-    key_prefix="taskiq_flow:tracking:",
-    ttl_seconds=604800  # 7 days
-)
-tracking = PipelineTrackingManager().with_storage(storage)
+storage = RedisPipelineStorage(redis_url="redis://localhost:6379", ttl_seconds=3600)
+# ou réutiliser un client existant
+storage = RedisPipelineStorage(redis_client=my_redis_client)
 ```
-
-**Characteristics**:
-- Shared between multiple workers
-- Survives restarts
-- Scalable (Redis cluster)
-- TTL-based expiration
-- Good for: production, distributed deployments
-
-**Parameters**:
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `redis_client` | `Redis` | **required** | Connected Redis client |
-| `key_prefix` | `str` | `"taskiq_flow:tracking:"` | Prefix for all keys |
-| `ttl_seconds` | `int` | 604800 (7d) | Automatic expiration after N seconds |
-| `serializer` | `Callable` | `json.dumps` | Custom serialization function |
-```
-
-**Caractéristiques**:
-- Zéro configuration
-- Rapide (pas d'I/O)
-- **Non partagé entre workers**
-- Perdu au redémarrage du processus
-- Bon pour: développement, tests, mono-processus
-
-**Paramètres**:
 
 | Paramètre | Type | Défaut | Description |
-|-----------|------|---------|-------------|
-| `max_records` | `int` | 1000 | Max enregistrements pipelines à retenir (éviction LRU) |
+|-----------|------|--------|-------------|
+| `redis_url` | `str` | `"redis://localhost:6379"` | Utilisé si aucun client n'est fourni |
+| `ttl_seconds` | `int` | `3600` | Expiration des clés |
+| `redis_client` | `Redis \| None` | `None` | Client partagé (voir [Cache]({{ '/fr/api/cache/' | relative_url }})) |
+
+Partagé entre workers et persistant : à utiliser en production.
 
 ---
 
-### RedisPipelineStorage
+## Modèles de données
 
-```python
-from taskiq_flow.tracking import RedisPipelineStorage
-import redis.asyncio as redis
+### PipelineStatusInfo
 
-client_redis = redis.Redis(host="localhost", port=6379, decode_responses=True)
-stockage = RedisPipelineStorage(
-    client_redis,
-    key_prefix="taskiq_flow:tracking:",
-    ttl_seconds=604800  # 7 jours
-)
-tracking = PipelineTrackingManager().with_storage(storage)
-```
-
-**Caractéristiques**:
-- Partagé entre multiples workers
-- Persiste au redémarrage
-- Évolutif (cluster Redis)
-- Expiration basée TTL
-- Bon pour: production, déploiements distribués
-
-**Paramètres**:
-
-| Paramètre | Type | Défaut | Description |
-|-----------|------|---------|-------------|
-| `client_redis` | `Redis` | **requis** | Client Redis connecté |
-| `key_prefix` | `str` | `"taskiq_flow:tracking:"` | Préfixe pour toutes clés |
-| `ttl_seconds` | `int` | 604800 (7j) | Expiration automatique après N secondes |
-| `serializer` | `Callable` | `json.dumps` | Fonction de sérialisation personnalisée |
-
-
----
-
-## Modèles de Données
-
-### PipelineStatus
-
-Statut complet d'une exécution de pipeline.
-
-```python
-from taskiq_flow.tracking.models import PipelineStatus
-
-statut: PipelineStatus
-```
-
-**Attributs**:
+Renvoyé par `get_status()` et `list_recent()` (modèle Pydantic).
 
 | Attribut | Type | Description |
 |----------|------|-------------|
 | `pipeline_id` | `str` | Identifiant unique |
-| `status` | `str` | `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED` |
-| `pipeline_type` | `str` | `"sequential"` ou `"dataflow"` |
-| `started_at` | `datetime` | Horodatage début exécution |
-| `completed_at` | `datetime | None` | He fin si terminé |
-| `duration_ms` | `float` | Durée totale en millisecondes |
-| `steps` | `list[StepStatus]` | Objets statut par étape |
-| `result` | `Any` | Valeur de retour finale (si terminé) |
-| `error` | `str | None` | Message d'erreur si échec |
+| `status` | `PipelineStatus` | `pending`, `running`, `completed`, `failed` |
+| `total_steps` | `int` | Nombre d'étapes attendues |
+| `current_step` | `int` | Index de l'étape en cours |
+| `created_at` | `datetime` | Création de l'enregistrement (UTC) |
+| `started_at` | `datetime \| None` | Premier démarrage |
+| `finished_at` | `datetime \| None` | Fin |
+| `result` | `Any` | Valeur finale si terminé |
+| `error` | `str \| None` | Message d'erreur si échec |
+| `steps` | `list[StepStatusInfo]` | Statut par étape |
 
-**Méthodes**:
-- `model_dump()` — Retourne dictionnaire (modèle Pydantic)
-- `is_finished()` — True si état terminal (COMPLETED/FAILED/CANCELLED)
-
----
-
-### StepStatus
-
-Statut d'une seule étape de pipeline.
-
-```python
-from taskiq_flow.tracking.models import StepStatus
-
-étape: StepStatus
-```
-
-**Attributs**:
+### StepStatusInfo
 
 | Attribut | Type | Description |
 |----------|------|-------------|
-| `step_name` | `str` | Nom de la tâche |
-| `status` | `str` | `PENDING`, `RUNNING`, `COMPLETED`, `FAILED` |
-| `started_at` | `datetime` | Heure début étape |
-| `completed_at` | `datetime | None` | Heure fin étape |
-| `duration_ms` | `float` | Durée d'exécution |
-| `result` | `Any` | Valeur de retour |
-| `error` | `str | None` | Message d'erreur |
-| `retry_count` | `int` | Nombre de tentatives de retry |
-
----
-
-### TrackingMetrics
-
-Statistiques agrégées (retournées par `get_metrics()`).
+| `step_index` | `int` | Position (à partir de 0) |
+| `task_name` | `str` | Nom de la tâche |
+| `task_id` | `str` | Id de tâche TaskIQ |
+| `status` | `StepStatus` | `pending`, `running`, `completed`, `failed` |
+| `started_at` / `finished_at` | `datetime \| None` | Horodatages |
+| `retries` | `int` | Tentatives |
+| `error` | `str \| None` | Message d'erreur |
 
 ```python
-from taskiq_flow.tracking.models import TrackingMetrics
+from taskiq_flow.tracking.models import PipelineStatus, PipelineStatusInfo
 
-métriques: TrackingMetrics
+if status and status.status is PipelineStatus.FAILED:
+    print(status.error)
 ```
-
-**Attributs**:
-
-| Attribut | Type | Description |
-|----------|------|-------------|
-| `total_pipelines` | `int` | Total exécutions suivies |
-| `completed` | `int` | Complétions réussies |
-| `failed` | `int` | Exécutions échouées |
-| `success_rate` | `float` | Ratio complété / total |
-| `avg_duration_ms` | `float` | Durée moyenne pipeline |
-| `p95_duration_ms` | `float` | Durée percentile 95 |
-| `failure_reasons` | `dict[str, int]` | Type erreur → compte |
-| `most_frequent_step` | `str  | None` | Étape échouant le plus souvent |
 
 ---
 
-## Implémentation Stockage Personnalisé
+## Stockage personnalisé
 
-Implémenter protocole `TrackingStorage` pour backend personnalisé:
+Héritez de `PipelineStorage` et implémentez ses méthodes async :
 
 ```python
-from taskiq_flow.tracking.storage import TrackingStorage
-from taskiq_flow.tracking.models import PipelineStatus
+from taskiq_flow.tracking import PipelineStorage
+from taskiq_flow.tracking.models import PipelineStatusInfo
 
-class PostgresStorage(TrackingStorage):
-    async def save_status(self, status: PipelineStatus):
-        """Save status to PostgreSQL."""
-        ...
+class PostgresStorage(PipelineStorage):
+    async def create_pipeline(self, pipeline_id: str, total_steps: int) -> None: ...
+    async def start_pipeline(self, pipeline_id: str) -> None: ...
+    async def complete_pipeline(self, pipeline_id: str, result) -> None: ...
+    async def fail_pipeline(self, pipeline_id: str, error: str) -> None: ...
+    async def start_step(self, pipeline_id, step_index, task_id, task_name) -> None: ...
+    async def complete_step(self, pipeline_id: str, step_index: int) -> None: ...
+    async def fail_step(self, pipeline_id: str, step_index: int, error: str) -> None: ...
+    async def get_pipeline_status(self, pipeline_id: str) -> PipelineStatusInfo | None: ...
+    async def list_pipelines(self, limit: int = 10) -> list[PipelineStatusInfo]: ...
+    async def cleanup_old(self, ttl_seconds: int = 3600) -> int: ...
 
-    async def get_status(self, pipeline_id: str) -> PipelineStatus | None:
-        """Fetch from DB."""
-        ...
-
-    async def list_pipelines(self, filter_status: str | None = None):
-        """Query with optional filter."""
-        ...
-
-    async def delete_pipeline(self, pipeline_id: str):
-        """Remove record."""
-        ...
-
-tracking = PipelineTrackingManager().with_storage(PostgresStorage())
+tracking = PipelineTrackingManager(PostgresStorage())
 ```
 
-All storage methods must be async.
-
----
-
-## Meilleures Pratiques
-
-1. **Production** : Toujours utiliser stockage Redis (partagé, persistant)
-2. **TTL** : Définir TTL approprié (7–30 jours) pour limiter croissance stockage
-3. **Écouteurs** : Ajouter écouteurs d'alerte pour échecs
-4. **Nettoyage** : Planifier nettoyage périodique (cron quotidien)
-5. **Indexation** : Pour stores DB personnalisés, indexer sur `pipeline_id`, `started_at` pour performance requêtes
+Un `BaseStorageAdapter` générique (mémoire, Redis, SQLite) est aussi accepté et adapté automatiquement.
 
 ---
 
 ## Dépannage
 
-| Problème | Cause Probable | Solution |
-|----------|----------------|----------|
-| `get_status()` returns `None` | Tracking not attached, or wrong `pipeline_id` | Ensure `pipeline.with_tracking(tracking)` called before `kiq()` |
-| Storage errors | Redis connection failed | Check Redis is running, connection string valid |
-| Memory growth (memory store) | No old record cleanup | Set `max_records` or use Redis with TTL |
-| Listeners not firing | Not added before pipeline start | Call `tracking.add_listener()` before `pipeline.kiq()` |
+| Problème | Cause probable | Correctif |
+|----------|----------------|-----------|
+| `get_status()` renvoie `None` | Pas de `PipelineMiddleware` sur le broker | `broker.add_middlewares(PipelineMiddleware(tracking_manager=tracking))` |
+| Statut bloqué sur `pending` | Middleware absent du broker des workers | Ajouter le middleware côté workers |
+| Statuts non partagés entre workers | Stockage en mémoire | Utiliser `RedisPipelineStorage` |
 
 ---
 

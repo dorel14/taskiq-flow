@@ -41,7 +41,7 @@ just_the_docs:
       nav_fold: true
 
   # Footer
-  footer_content: "Documentation version: 1.2.0 | Last updated: 2026-05-16"
+  footer_content: "Taskiq-Flow documentation — see the CHANGELOG for the current release"
 
 # Collections for organized content
 collections:

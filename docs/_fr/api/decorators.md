@@ -34,12 +34,18 @@ def extract(données: list[str]) -> dict:
 {% endraw %}
 **Paramètres**:
 
-| Paramètre | Type | Description |
-|-----------|------|-------------|
-| `output` | `str` | Nom clé sortie unique |
-| `outputs` | `list[str]` | Clés sortie multiples (pour retours tuple) |
-| `inputs` | `list[str]` | Dépendances entrée explicites (optionnel, auto-détecté) |
-| `description` | `str` | Description lisible humain (pour documentation) |
+| Paramètre | Type | Défaut | Description |
+|-----------|------|--------|-------------|
+| `output` | `str` | requis | Nom de la sortie |
+| `inputs` | `list[str] \| None` | inféré | Entrées (inférées depuis les paramètres de la fonction si omis) |
+| `retries` | `int` | `0` | Tentatives en plus de la première |
+| `retry_delay` | `float` | `1.0` | Délai du premier retry (secondes) |
+| `retry_backoff` | `float` | `2.0` | Multiplicateur du délai à chaque tentative |
+| `retry_jitter` | `bool` | `True` | Jitter aléatoire ±10 % sur chaque délai |
+| `max_retry_time` | `int` | `300` | Durée maximale de tous les retries (secondes) |
+| `resources` | `dict \| None` | `None` | Indications de ressources, ex. `{"estimated_memory_mb": 500}` |
+
+Pour plusieurs sorties, utilisez [`@pipeline_task_multi_output`](#pipeline_task_multi_output).
 
 ### Sortie unique (plus courant)
 
@@ -55,14 +61,18 @@ def process(données_brutes: str) -> dict:
 
 {% raw %}
 ```python
+from taskiq_flow import pipeline_task_multi_output
+
 @broker.task
-@pipeline_task(outputs=["features", "metadata"])
-def split_output(audio: np.ndarray) -> tuple[dict, dict]:
-    features = extract_features(audio)
-    metadata = extract_meta(audio)
-    return features, metadata  # déballé vers les deux sorties
+@pipeline_task_multi_output(outputs={"features": dict, "metadata": dict})
+def split_output(audio: np.ndarray) -> dict:
+    return {
+        "features": extract_features(audio),
+        "metadata": extract_meta(audio),
+    }  # chaque clé devient une sortie
 ```
 {% endraw %}
+
 Les tâches en aval peuvent consommer soit sortie:
 
 {% raw %}
@@ -80,16 +90,16 @@ def describe(metadata: dict): ...  # consomme sortie 'metadata'
 
 ## @pipeline_task_multi_output
 
-Alias pour `@pipeline_task(outputs=[...])`. Apporte clarté pour tâches multi-sorties:
+Déclare plusieurs sorties. `outputs` associe chaque nom de sortie à son type ; la tâche renvoie un dict avec ces clés :
 
 {% raw %}
 ```python
 from taskiq_flow import pipeline_task_multi_output
 
 @broker.task
-@pipeline_task_multi_output(outputs=["x", "y"])
-def split(valeur: int) -> tuple[int, int]:
-    return valeur // 2, valeur % 2
+@pipeline_task_multi_output(outputs={"x": int, "y": int})
+def split(valeur: int) -> dict[str, int]:
+    return {"x": valeur // 2, "y": valeur % 2}
 ```
 {% endraw %}
 ---
@@ -108,16 +118,17 @@ outputs = get_task_outputs(extract_task)
 print(outputs)  # ['features']
 ```
 {% endraw %}
-### get_task_inputs(task: Callable) -> list[str]
+### get_pipeline_metadata(task: Callable) -> dict
 
 Get declared input dependencies:
 
 {% raw %}
 ```python
-from taskiq_flow import get_task_inputs
+from taskiq_flow import get_pipeline_metadata
 
-inputs = get_task_inputs(tag_task)
-print(inputs)  # ['features']
+meta = get_pipeline_metadata(tag_task)
+print(meta["inputs"])  # ['features']
+print(meta["output"])  # 'tags'
 ```
 {% endraw %}
 ### is_pipeline_task(task: Callable) -> bool
@@ -132,16 +143,17 @@ if is_pipeline_task(my_function):
     print("This is a pipeline task with output declarations")
 ```
 {% endraw %}
-### resolve_task_dependencies(tasks: list[Callable]) -> dict
+### DAGBuilder.from_tasks(tasks: list[Callable]) -> DAG
 
 Build dependency map:
 
 {% raw %}
 ```python
-from taskiq_flow import resolve_task_dependencies
+from taskiq_flow import DAGBuilder
 
-deps = resolve_task_dependencies([task_a, task_b, task_c])
-# Returns: {task_a: [], task_b: ['features'], task_c: ['tags']}
+dag = DAGBuilder.from_tasks([task_a, task_b, task_c])
+deps = {n.task_name: [d.task_name for d in n.dependencies] for n in dag.nodes}
+# {'task_a': [], 'task_b': ['task_a'], 'task_c': ['task_b']}
 ```
 {% endraw %}
 ---
@@ -163,9 +175,6 @@ def my_task(): ...
 def my_task(): ...
 ```
 {% endraw %}
-Why: `@broker.task` wraps the function; `@pipeline_task` attaches metadata to the original function. Python applies decorators bottom-to-top.
-{% raw %}
-```
 
 Pourquoi: `@broker.task` enveloppe la fonction; `@pipeline_task` attache métadonnées à la fonction originale. Python applique décorateurs bas-vers-haut.
 
@@ -175,8 +184,9 @@ Pourquoi: `@broker.task` enveloppe la fonction; `@pipeline_task` attache métado
 
 Les type hints aident IDEs et linters à comprendre le dataflow:
 
+{% raw %}
 ```python
-{% endraw %}
+from typing import TypedDict
 
 class AudioFeatures(TypedDict):
     duration: float
@@ -191,8 +201,8 @@ def extract(chemin: str) -> AudioFeatures:
 @pipeline_task(output="tags")
 def tag(features: AudioFeatures) -> list[str]:  # type-safe
     return ["rapide", "électronique"]
-{% raw %}
 ```
+{% endraw %}
 
 Utiliser `TypedDict` ou modèles Pydantic pour meilleure autocomplétion IDE et vérification mypy.
 
@@ -200,22 +210,17 @@ Utiliser `TypedDict` ou modèles Pydantic pour meilleure autocomplétion IDE et 
 
 ## Versionnage & Métadonnées
 
-Attacher version et autres métadonnées:
+Les labels et le nom de tâche se mettent sur `@broker.task` (API taskiq : `task_name=` et labels en mots-clés) :
 
-```python
-{% endraw %}
-    nom="extract_features_v2",
-    labels={"version": "2.0.0", "expérimental": False}
-)
-@pipeline_task(
-    output="features",
-    description="Extraire caractéristiques audio (v2 avec estimation tempo améliorée)"
-)
-def extract(chemin: str) -> dict:
-    ...
 {% raw %}
+```python
+@broker.task(task_name="extract_features_v2", version="2.0.0")
+@pipeline_task(output="features")
+def extract(chemin: str) -> dict:
+    """Extraire les caractéristiques audio (v2, estimation du tempo améliorée)."""
+    ...
 ```
-
+{% endraw %}
 ---
 
 ## Pièges Courants
@@ -231,8 +236,8 @@ def extract(chemin: str) -> dict:
 
 ## Exemple: Pipeline Dataflow Complet
 
+{% raw %}
 ```python
-{% endraw %}
 from taskiq_flow import DataflowPipeline, pipeline_task
 
 broker = InMemoryBroker()
@@ -258,11 +263,9 @@ pipeline = DataflowPipeline.from_tasks(broker, [charger, nettoyer, analyser])
 # Exécuter
 résultats = await pipeline.kiq_dataflow(source="data.csv")
 # résultats = {"brut": {...}, "propre": {...}, "stats": {...}}
-{% raw %}
 ```
+{% endraw %}
 
 ---
 
 *Pour API tâches complète, voir [Guide des Tâches]({{ '/fr/guides/tasks/' | relative_url }}). Pour écrire décorateurs personnalisés, étendre `BaseTaskDecorator` depuis `taskiq_flow.decorators`.*
-
-{% endraw %}

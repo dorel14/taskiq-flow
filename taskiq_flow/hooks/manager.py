@@ -25,17 +25,6 @@ from .events import PipelineEvent
 logger = logging.getLogger(__name__)
 
 
-class _FastAPITransportWrapper:
-    """Wrapper to make FastAPI WebSocket manager compatible with HookTransport."""
-
-    def __init__(self, manager: Any) -> None:
-        self._manager = manager
-
-    async def broadcast_event(self, pipeline_id: str, event: dict[str, Any]) -> None:
-        """Broadcast an event to clients via FastAPI WebSocket."""
-        await self._manager.broadcast_event(pipeline_id, event)
-
-
 class HookTransport:
     """
     Pluggable transport middleware for event broadcasting.
