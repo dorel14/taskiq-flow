@@ -114,3 +114,24 @@ jobs:
           uv run pytest -vv -n auto
           tests/test_cache_redis.py tests/test_storage_redis.py
           tests/test_tracking/test_redis_storage.py
+  install-check:
+    # The test jobs install every extra, which hides missing runtime
+    # dependencies: install the built wheel alone and import the package.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+          python-version: "3.12"
+      - name: Import the wheel in a clean environment
+        run: |
+          uv build --wheel -o dist
+          uv venv --clear clean-env
+          VIRTUAL_ENV=clean-env uv pip install dist/*.whl
+          clean-env/bin/python -I -c "import taskiq_flow; print(taskiq_flow.__version__)"
