@@ -10,7 +10,7 @@ Version: 1.2.0
 """
 
 # Stamped by semantic-release on each release (see pyproject.toml).
-__version__ = "1.3.1"
+__version__ = "1.4.0"
 
 import contextlib
 from typing import TYPE_CHECKING, Any

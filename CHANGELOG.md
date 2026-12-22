@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- version list -->
 
+## v1.4.0 (2026-12-22)
+
+### Bug Fixes
+
+- **engine**: Keep the failed task FAILED under fail_fast so the error names it
+  ([`c189406`](https://github.com/dorel14/taskiq-flow/commit/c189406339b2b97a9739234832367fee4e7bbee3))
+
+- **nicegui**: Import MermaidGenerator from taskiq_flow.visualization
+  ([`1b5409e`](https://github.com/dorel14/taskiq-flow/commit/1b5409e790c2f7a1542b654badfeead37ee53542))
+
+- **nicegui**: Recolour the ECharts graph on status changes, export STATUS_STYLES
+  ([`bc61329`](https://github.com/dorel14/taskiq-flow/commit/bc613297e68c9e1c8680c81d2b56873879801ecd))
+
+### Build System
+
+- Require Python 3.11+
+  ([`95bfc61`](https://github.com/dorel14/taskiq-flow/commit/95bfc61d76bb60c15e4d253b8dda27a1549262b5))
+
+### Code Style
+
+- Apply Python 3.11 pyupgrade fixes (datetime.UTC, typing.Self)
+  ([`f7d0fc4`](https://github.com/dorel14/taskiq-flow/commit/f7d0fc42db76337ff670748bca479a94b54d9df8))
+
+### Documentation
+
+- Auto-update llms context files
+  ([`bce6915`](https://github.com/dorel14/taskiq-flow/commit/bce6915b9add3f09bd98be098b27a29ab88cf3c4))
+
+- Auto-update llms context files
+  ([`96b5dc9`](https://github.com/dorel14/taskiq-flow/commit/96b5dc997fffaaab0d274a6530f002523197ecf3))
+
+- Auto-update llms context files
+  ([`6ba8aa2`](https://github.com/dorel14/taskiq-flow/commit/6ba8aa2ec647abd545a35af7e24b70cfef421074))
+
+- Auto-update llms context files
+  ([`18aaca6`](https://github.com/dorel14/taskiq-flow/commit/18aaca64d9a926f91866622e96f51270dc32e608))
+
+- **nicegui**: DAGViewer is no longer a placeholder
+  ([`0a31ebd`](https://github.com/dorel14/taskiq-flow/commit/0a31ebdee953ca7de9ba3fbb9ad7ffd922539221))
+
+### Features
+
+- **nicegui**: Implement DAGViewer, LiveDAGPreview and view_dag
+  ([`7e4cb65`](https://github.com/dorel14/taskiq-flow/commit/7e4cb65e48d3744b4d12a2e47169e060e421c783))
+
+- **pipeline**: Enforce with_options(retries=, timeout=) in DataflowPipeline
+  ([`cdbde65`](https://github.com/dorel14/taskiq-flow/commit/cdbde653382d6ed697142a84b010d928650a9c84))
+
+### Refactoring
+
+- **nicegui**: Name the ECharts graph render_graph(), keep render_with_cytoscape() as alias
+  ([`a353c50`](https://github.com/dorel14/taskiq-flow/commit/a353c508feb0754498abbd26164e764bdcc8e85b))
+
+
 ## v1.3.1 (2026-12-22)
 
 ### Bug Fixes
