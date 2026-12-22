@@ -143,3 +143,6 @@ jobs:
           uv venv --clear clean-env
           VIRTUAL_ENV=clean-env uv pip install dist/*.whl
           clean-env/bin/python -I -c "import sys, taskiq_flow; extra = {'fastapi', 'networkx', 'redis', 'sqlalchemy', 'pydantic_settings', 'prometheus_client', 'psutil'} & set(sys.modules); assert not extra, extra; print(taskiq_flow.__version__)"
+          # Each extra alone must be enough for its modules
+          VIRTUAL_ENV=clean-env uv pip install "$(ls dist/*.whl)[api]"
+          clean-env/bin/python -I -c "import taskiq_flow.api, taskiq_flow.security, taskiq_flow.integration.websocket"

@@ -60,7 +60,7 @@ pip install "taskiq-flow[resources]"  # psutil resource-aware parallelism
 | `brokers` | `taskiq-aio-kafka`, `taskiq-aio-pika`, `taskiq-redis` |
 | `scheduler` | `apscheduler[sqlalchemy]` (DB-backed job persistence) |
 | `scientific` | `numpy`, `xarray`, `zarr` |
-| `api` | `fastapi`, `slowapi`, `uvicorn`, `httpx`, `networkx` (visualization API, WebSocket, rate limiting) |
+| `api` | `fastapi`, `slowapi`, `uvicorn`, `httpx`, `networkx`, `pydantic-settings`, `prometheus-client`, `pyjwt` (visualization API, WebSocket, rate limiting) |
 | `viz` | `networkx` (critical path, parallel groups, `to_networkx`) |
 | `redis` | `redis` (Redis cache, storage and tracking) |
 | `storage` | `sqlalchemy[asyncio]`, `aiosqlite`, `pydantic-settings` (SQLite storage, `TaskiqFlowConfig`) |

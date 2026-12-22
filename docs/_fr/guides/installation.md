@@ -60,7 +60,7 @@ pip install "taskiq-flow[resources]"  # parallélisme selon les ressources (psut
 | `brokers` | `taskiq-aio-kafka`, `taskiq-aio-pika`, `taskiq-redis` |
 | `scheduler` | `apscheduler[sqlalchemy]` (persistance BDD) |
 | `scientific` | `numpy`, `xarray`, `zarr` |
-| `api` | `fastapi`, `slowapi`, `uvicorn`, `httpx`, `networkx` (API de visualisation, WebSocket, limitation de débit) |
+| `api` | `fastapi`, `slowapi`, `uvicorn`, `httpx`, `networkx`, `pydantic-settings`, `prometheus-client`, `pyjwt` (API de visualisation, WebSocket, limitation de débit) |
 | `viz` | `networkx` (chemin critique, groupes parallèles, `to_networkx`) |
 | `redis` | `redis` (cache, stockage et suivi Redis) |
 | `storage` | `sqlalchemy[asyncio]`, `aiosqlite`, `pydantic-settings` (stockage SQLite, `TaskiqFlowConfig`) |
