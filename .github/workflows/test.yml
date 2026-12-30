@@ -2,8 +2,8 @@ name: Testing taskiq-flow
 
 on:
   pull_request:
-  # macOS runners are rarely free during the day: macOS runs nightly (UTC)
-  # on master, or by hand from the Actions tab.
+  # macOS only runs on release PRs (develop into master), or by hand from the
+  # Actions tab. Its runners are often busy: the nightly job retries (UTC).
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
@@ -12,6 +12,28 @@ permissions:
   contents: read
 
 jobs:
+  retry-macos:
+    # Does nothing unless an open release PR has macOS jobs that got no runner.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Rerun macOS jobs that never got a runner
+        run: |
+          sha=$(gh pr list --base master --head develop --json headRefOid --jq '.[0].headRefOid // empty')
+          if [ -z "$sha" ]; then echo "No open release PR."; exit 0; fi
+          runs=$(gh run list --workflow test.yml --event pull_request --commit "$sha" --status completed --json databaseId --jq '.[].databaseId')
+          for run in $runs; do
+            stuck=$(gh run view "$run" --json jobs --jq '[.jobs[] | select((.name | contains("macos")) and .conclusion == "cancelled")] | length')
+            if [ "$stuck" -gt 0 ]; then gh run rerun "$run" --failed; exit 0; fi
+          done
+          echo "No macOS job to retry."
   lint:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -64,10 +86,11 @@ jobs:
             fi
           fi
   pytest:
+    if: github.event_name != 'schedule'
     strategy:
       matrix:
         py_version: [ "3.11", "3.12", "3.13", "3.14" ]
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name != 'pull_request' && '["macos-latest"]' || (github.base_ref == 'master' && github.head_ref == 'develop') && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: "${{ matrix.os }}"
     permissions:
       contents: read
