@@ -27,7 +27,7 @@ jobs:
             + "<!-- version list --> marker and the version headers (##). "
             + "Output only the French translation:\n\n" + $log)}]}]}' > body.json
 
-          curl -sSf "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent" \
+          curl -sSf "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent" \
             -H "x-goog-api-key: $GEMINI_API_KEY" \
             -H "Content-Type: application/json" \
             -d @body.json > response.json
